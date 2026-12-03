@@ -118,6 +118,53 @@ describe('SyncEngine with notes synced before callouts were converted', () => {
 	});
 });
 
+describe('SyncEngine with diagrams', () => {
+	const space = { id: 's1', name: 'Space', slug: 'space' };
+	const path = 'Docmost/Space/Page.md';
+	const id = '01a1d06d-9ad7-728d-a728-6bd2ebe9889f';
+	const local = 'Docmost/Space/_attachments/diagram.drawio-ebe9889f.svg';
+
+	/** A page with a diagram that was last saved at `saved`. */
+	function setup() {
+		const fs = new MemoryFs();
+		const state = emptyState();
+		const page = { id: 'p1', slugId: 'abc', title: 'Page', parentPageId: null, position: 'a0', updatedAt: 't1', hasChildren: false, saved: 1 };
+		const client = {
+			baseUrl: 'https://docs.example.com',
+			listChildren: vi.fn(async () => [page]),
+			getPage: vi.fn(async () => ({ ...page, spaceId: 's1', content: `![diagram.drawio.svg](/api/files/${id}/diagram.drawio.svg?t=${page.saved})` })),
+			downloadFile: vi.fn(async () => new ArrayBuffer(page.saved)),
+		};
+		const engine = new SyncEngine(client as unknown as DocmostClient, fs, state, 'Docmost');
+		return { fs, state, page, client, engine };
+	}
+
+	it('downloads a diagram again only after it was edited in Docmost', async () => {
+		const { fs, page, client, engine } = setup();
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, errors: [] });
+		expect(fs.text(path)).toContain(`![diagram.drawio.svg](${local})`);
+
+		page.updatedAt = 't2'; // only the text changed
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, errors: [] });
+		expect(client.downloadFile).toHaveBeenCalledTimes(1);
+
+		Object.assign(page, { updatedAt: 't3', saved: 2 });
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, errors: [] });
+		expect((await fs.readBinary(local)).byteLength).toBe(2);
+		expect(fs.files.size).toBe(2);
+	});
+
+	it('pulls notes once more that were synced before diagrams were downloaded', async () => {
+		const { fs, state, client, engine } = setup();
+		const body = (await client.getPage()).content;
+		fs.files.set(path, `---\ndocmost_id: "p1"\n---\n${body}\n`);
+		state.pages.p1 = { spaceId: 's1', path, remotePath: path, remoteUpdatedAt: 't1', hash: hashBody(body) };
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, errors: [], conflicts: [] });
+		expect(fs.text(path)).toContain(`![diagram.drawio.svg](${local})`);
+		expect(await engine.sync([space])).toMatchObject({ pulled: 0, pushed: 0 });
+	});
+});
+
 describe('SyncEngine removes attachments of deleted pages', () => {
 	const space = { id: 's1', name: 'Space', slug: 'space' };
 	const path = 'Docmost/Space/Page.md';

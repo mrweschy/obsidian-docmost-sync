@@ -1,4 +1,4 @@
-import { type App, TFile } from 'obsidian';
+import { type App, MarkdownView, TFile } from 'obsidian';
 import type { SyncFs } from './sync/engine';
 import { dirname } from './sync/paths';
 
@@ -38,9 +38,25 @@ export class ObsidianFs implements SyncFs {
 
 	async writeBinary(path: string, data: ArrayBuffer): Promise<void> {
 		const existing = this.app.vault.getFileByPath(path);
-		if (existing) return this.app.vault.modifyBinary(existing, data);
+		if (existing) {
+			await this.app.vault.modifyBinary(existing, data);
+			this.refreshImage(existing);
+			return;
+		}
 		await this.ensureFolder(dirname(path));
 		await this.app.vault.createBinary(path, data);
+	}
+
+	/** Open notes keep showing the old version of an image until they are opened again. */
+	private refreshImage(file: TFile): void {
+		const url = this.app.vault.getResourcePath(file);
+		const withoutTime = (src: string | null) => src?.split('?')[0];
+		this.app.workspace.iterateAllLeaves(({ view }) => {
+			if (view instanceof MarkdownView) view.previewMode.rerender(true);
+			view.containerEl.querySelectorAll('img').forEach((img) => {
+				if (withoutTime(img.getAttribute('src')) === withoutTime(url)) img.src = url;
+			});
+		});
 	}
 
 	async exists(path: string): Promise<boolean> {

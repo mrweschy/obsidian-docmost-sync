@@ -197,6 +197,31 @@ describe.skipIf(!url)('sync against a real Docmost server', () => {
 		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
 	});
 
+	it('keeps Docmost diagrams editable in both directions', async () => {
+		const page = await client.createPage(space.id, null, 'Diagram page', 'placeholder');
+		const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>').buffer as ArrayBuffer;
+		const file = await client.uploadFile(page.id, 'diagram.drawio.svg', svg, 'image/svg+xml');
+		const diagram = `<div data-type="drawio" data-src="/api/files/${file.id}/diagram.drawio.svg?t=1" data-title="diagram.drawio.svg" data-attachment-id="${file.id}"></div>`;
+		await client.updatePage(page.id, {
+			markdown: `${diagram}\n\nText\n\n- item\n\n  ${diagram}\n\n  <div data-type="callout" data-callout-type="info">\n\n  ${diagram}\n\n  </div>\n\n> quote\n>\n> ${diagram}`,
+		});
+
+		expect(await sync()).toMatchObject({ pulled: 1, errors: [] });
+		const path = `${folder}/Diagram page.md`;
+		const image = /!\[diagram\.drawio\.svg\]\(Docmost\/E2E%20\w+\/_attachments\/diagram\.drawio-\w{8}\.svg\)/g;
+		expect(body(path).match(image)).toHaveLength(4);
+
+		// No blank line between the first diagram and the text.
+		editBody(path, (b) => b.replace(/\n+Text/, '\n**Text**, edited locally'));
+		expect(await sync()).toMatchObject({ pushed: 1, errors: [] });
+		const html = await client.post<{ content: string }>('pages/info', { pageId: page.id, format: 'html' });
+		expect(html.content.match(/data-type="drawio"/g)).toHaveLength(4);
+		expect(html.content.match(new RegExp(`data-attachment-id="${file.id}"`, 'g'))).toHaveLength(4);
+		expect(html.content).toContain('<strong>Text</strong>, edited locally');
+		expect(body(path).match(image)).toHaveLength(4);
+		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
+	});
+
 	it('keeps callouts in both directions', async () => {
 		const path = `${folder}/Callouts.md`;
 		const note = [

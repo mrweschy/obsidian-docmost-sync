@@ -4,6 +4,7 @@ import { basename, childFolder, computePaths, dirname, joinPath, noteName, sanit
 import {
 	buildNote,
 	getFrontmatterValue,
+	hasDocmostFileLinks,
 	hashBody,
 	localizeLinks,
 	localLinkTargets,
@@ -271,8 +272,11 @@ export class SyncEngine {
 		const newTitle = !remoteMoved && renamedLocally ? noteName(path) : undefined;
 
 		const localChanged = hashBody(local.note.body) !== st.hash;
-		// Notes synced before callouts were converted still contain Docmost's syntax: pull them again.
-		const outdated = !localChanged && hashBody(calloutsToObsidian(local.note.body)) !== st.hash;
+		// Notes synced before callouts were converted or diagrams downloaded still contain Docmost's version: pull them again.
+		const outdated =
+			!localChanged &&
+			(hashBody(calloutsToObsidian(local.note.body)) !== st.hash ||
+				hasDocmostFileLinks(local.note.body, this.client.baseUrl));
 		const decision = decide(localChanged, node.updatedAt !== st.remoteUpdatedAt || outdated);
 		if (decision === 'push') {
 			await this.push(space, spaceFolder, node.id, path, local.note, newTitle);
@@ -407,8 +411,10 @@ export class SyncEngine {
 	private async localize(markdown: string, spaceFolder: string, previous?: string): Promise<string> {
 		const localized = await localizeLinks(markdown, this.client.baseUrl, async (ref) => {
 			const known = this.state.attachments[ref.id];
-			if (known && (await this.fs.exists(known.path))) return known.path;
-			const path = joinPath(spaceFolder, ATTACHMENTS_FOLDER, attachmentFileName(ref.id, ref.fileName));
+			const existing = known && (await this.fs.exists(known.path)) ? known : undefined;
+			// An edited diagram keeps its ID, only the query of its URL changes.
+			if (existing && existing.url.split('?')[1] === ref.url.split('?')[1]) return existing.path;
+			const path = existing?.path ?? joinPath(spaceFolder, ATTACHMENTS_FOLDER, attachmentFileName(ref.id, ref.fileName));
 			await this.fs.writeBinary(path, await this.client.downloadFile(ref.url));
 			this.state.attachments[ref.id] = { path, url: ref.url };
 			return path;

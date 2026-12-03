@@ -46,6 +46,11 @@ describe('parseDocmostFileUrl', () => {
 			url: `/api/files/${ID}/my%20file.png`,
 		});
 		expect(parseDocmostFileUrl(`https://d.example/api/files/${ID}/a.png`, 'https://d.example')?.url).toBe(`/api/files/${ID}/a.png`);
+		expect(parseDocmostFileUrl(`/api/files/${ID}/diagram.drawio.svg?t=1`, 'https://d.example')).toEqual({
+			id: ID,
+			fileName: 'diagram.drawio.svg',
+			url: `/api/files/${ID}/diagram.drawio.svg?t=1`,
+		});
 		expect(parseDocmostFileUrl(`https://other.example/api/files/${ID}/a.png`, 'https://d.example')).toBeNull();
 		expect(parseDocmostFileUrl('https://example.com/x.png', 'https://d.example')).toBeNull();
 	});
@@ -109,6 +114,35 @@ describe('remoteizeLinks', () => {
 		const out = await remoteizeLinks(md, async () => url);
 		const block = `\n<div data-type="pdf" src="${url}" data-name="Kindsköpfe.pdf" data-attachment-id="${ID}"></div>\n`;
 		expect(out.split('\n')).toEqual(['Before', ...block.split('\n'), ...block.split('\n'), `See [Kindsköpfe.pdf](${url}) inline`, `See [r](${url}) inline`, '- item', `  [Kindsköpfe.pdf](${url})`, `> [Kindsköpfe.pdf](${url})`, `[link](${url})`]);
+	});
+
+	it('turns diagrams on their own line back into Docmost diagrams', async () => {
+		const url = `/api/files/${ID}/diagram.drawio.svg?t=1`;
+		const image = '![diagram.drawio.svg](Docmost/S/_attachments/diagram.drawio-ebe9889f.svg)';
+		const md = [image, 'Text', '- item', `  ${image}`, `> ${image}`, `See ${image} inline`, '![Plan A\\!|300](d.svg)', `![diagram.drawio.svg](${url})`].join('\n');
+		const out = await remoteizeLinks(md, async () => url);
+		const block = (alt = '') => `<div data-type="drawio" data-src="${url}" data-title="diagram.drawio.svg" data-attachment-id="${ID}"${alt}></div>`;
+		expect(out.split('\n')).toEqual([
+			block(),
+			'',
+			'Text',
+			'- item',
+			`  ${block()}`,
+			'  ',
+			`> ${block()}`,
+			'> ',
+			`See ![diagram.drawio.svg](${url}) inline`,
+			block(' data-alt="Plan A!|300"'),
+			'',
+			// Left in the note by versions that did not download diagrams.
+			block(),
+			'',
+		]);
+	});
+
+	it('turns Excalidraw drawings back into Docmost drawings', async () => {
+		const out = await remoteizeLinks('![[drawing.svg]]', async () => `/api/files/${ID}/diagram.excalidraw.svg?t=1`);
+		expect(out).toContain('<div data-type="excalidraw"');
 	});
 });
 

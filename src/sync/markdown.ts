@@ -9,9 +9,12 @@ const WIKI_EMBED = /!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;
 const WIKI_LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
 // src="..." of HTML embeds such as <img>, <video> or <iframe>.
 const HTML_SRC = /<[a-z][^>]*?\ssrc\s*=\s*(["'])([^"']+)\1/gi;
-const DOCMOST_FILE = /^\/api\/files\/([0-9a-fA-F-]{36})\/([^/?#]+)$/;
+// Diagrams have a query with the time they were last saved: /api/files/<id>/diagram.drawio.svg?t=...
+const DOCMOST_FILE = /^\/api\/files\/([0-9a-fA-F-]{36})\/([^/?#]+)(?:\?[^#]*)?$/;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 const PDF_EXT = /\.pdf$/i;
+// The file names Docmost gives to its Draw.io and Excalidraw diagrams.
+const DIAGRAM = /^diagram\.(drawio|excalidraw)\.svg$/;
 
 export interface Note {
 	frontmatter: string[];
@@ -65,7 +68,7 @@ export interface DocmostFileRef {
 	id: string;
 	/** Decoded original file name. */
 	fileName: string;
-	/** Server-relative URL, e.g. /api/files/<id>/<name>. */
+	/** Server-relative URL including the query, e.g. /api/files/<id>/<name>. */
 	url: string;
 }
 
@@ -76,6 +79,11 @@ export function parseDocmostFileUrl(target: string, baseUrl: string): DocmostFil
 	const match = DOCMOST_FILE.exec(path);
 	if (!match) return null;
 	return { id: match[1] as string, fileName: safeDecode(match[2] as string), url: path };
+}
+
+/** Whether `markdown` has links that `localizeLinks` would replace. */
+export function hasDocmostFileLinks(markdown: string, baseUrl: string): boolean {
+	return [...markdown.matchAll(MD_LINK)].some((match) => parseDocmostFileUrl(unwrapTarget(match[3] as string), baseUrl));
 }
 
 /**
@@ -105,7 +113,7 @@ export async function localizeLinks(
 			const path = encodeLinkPath(file.local);
 			if (!bang && safeDecode(unescapeMarkdown(text)) === safeDecode(target)) {
 				const name = file.ref.fileName.replace(/[[\]]/g, '');
-				const embed = PDF_EXT.test(file.ref.fileName) && isOwnLine(all, offset, full.length);
+				const embed = PDF_EXT.test(file.ref.fileName) && ownLinePrefix(all, offset, full.length) === '';
 				return `${embed ? '!' : ''}[${name}](${path}${title ?? ''})`;
 			}
 			return `${bang}[${text}](${path}${title ?? ''})`;
@@ -117,8 +125,9 @@ export async function localizeLinks(
  * Push direction: replaces links to vault files (markdown links and ![[embeds]])
  * with Docmost URLs returned by `toRemote`. Returning null leaves the link unchanged.
  * A PDF embedded on its own, unindented line becomes a Docmost PDF block (sent as HTML,
- * which Docmost's Markdown import accepts), so Docmost shows its PDF viewer. Other embeds
- * of non-image files become links.
+ * which Docmost's Markdown import accepts), so Docmost shows its PDF viewer. In the same way
+ * a diagram on its own line stays editable in Docmost. Other embeds of non-image files become
+ * links.
  */
 export async function remoteizeLinks(
 	markdown: string,
@@ -141,11 +150,9 @@ export async function remoteizeLinks(
 			(full, bang: string, text: string, rawTarget: string, title: string | undefined, offset: number, all: string) => {
 				const target = safeDecode(unwrapTarget(rawTarget));
 				const remote = resolved.get(target);
+				const block = bang && fileBlock(remote ?? unwrapTarget(rawTarget), text, ownLinePrefix(all, offset, full.length));
+				if (block) return block;
 				if (!remote) return full;
-				if (bang && isOwnLine(all, offset, full.length)) {
-					const block = pdfBlock(remote);
-					if (block) return block;
-				}
 				// Docmost would turn ![x](file.pdf) into a broken image, as for ![[file.pdf]] use a link.
 				const image = bang && IMAGE_EXT.test(target) ? '!' : '';
 				return `${image}[${text}](${remote}${title ?? ''})`;
@@ -155,12 +162,10 @@ export async function remoteizeLinks(
 			const target = rawTarget.trim();
 			const remote = resolved.get(target);
 			if (!remote) return full;
-			if (isOwnLine(all, offset, full.length)) {
-				const block = pdfBlock(remote);
-				if (block) return block;
-			}
-			const label = alias?.trim() && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias.trim() : target.split('/').pop();
-			return `${IMAGE_EXT.test(target) ? '!' : ''}[${label}](${remote})`;
+			const label = alias?.trim() && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias.trim() : '';
+			const block = fileBlock(remote, label, ownLinePrefix(all, offset, full.length));
+			if (block) return block;
+			return `${IMAGE_EXT.test(target) ? '!' : ''}[${label || target.split('/').pop()}](${remote})`;
 		});
 }
 
@@ -185,24 +190,35 @@ export function localLinkTargets(markdown: string): string[] {
 	return [...targets];
 }
 
-/** Docmost's PDF block for a Docmost file URL, or null if the file is no PDF. */
-function pdfBlock(url: string): string | null {
+/**
+ * Docmost's block for an embedded PDF or diagram, or null if it has none for the file or the
+ * embed is not on its own line. `prefix` comes from `ownLinePrefix`.
+ */
+function fileBlock(url: string, text: string, prefix: string | null): string | null {
 	const ref = parseDocmostFileUrl(url, '');
-	if (!ref || !PDF_EXT.test(ref.fileName)) return null;
+	if (!ref || prefix === null) return null;
 	const attr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-	// Blank lines around it make it a separate HTML block in Markdown.
+	// Blank lines make the blocks separate HTML blocks in Markdown.
+	const diagram = DIAGRAM.exec(ref.fileName)?.[1];
+	if (diagram) {
+		const alt = unescapeMarkdown(text);
+		const altAttr = alt && alt !== ref.fileName ? ` data-alt="${attr(alt)}"` : '';
+		return `<div data-type="${diagram}" data-src="${attr(url)}" data-title="${ref.fileName}" data-attachment-id="${ref.id}"${altAttr}></div>\n${prefix}`;
+	}
+	// A PDF block does not fit into a list item or blockquote.
+	if (prefix || !PDF_EXT.test(ref.fileName)) return null;
 	return `\n<div data-type="pdf" src="${attr(url)}" data-name="${attr(ref.fileName)}" data-attachment-id="${ref.id}"></div>\n`;
 }
 
 /**
- * Whether the text at `offset` is the only content of its line and starts at its beginning.
- * Indented or quoted lines belong to a list item or blockquote, where a block would not fit.
+ * If the text at `offset` is the only content of its line: the list indentation and quote
+ * markers before it, '' if there are none. Otherwise null.
  */
-function isOwnLine(text: string, offset: number, length: number): boolean {
-	const start = text.lastIndexOf('\n', offset - 1) + 1;
+function ownLinePrefix(text: string, offset: number, length: number): string | null {
+	const prefix = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
 	const newline = text.indexOf('\n', offset + length);
-	const end = newline === -1 ? text.length : newline;
-	return start === offset && text.slice(offset + length, end).trim() === '';
+	const rest = text.slice(offset + length, newline === -1 ? text.length : newline);
+	return /^[\s>]*$/.test(prefix) && rest.trim() === '' ? prefix : null;
 }
 
 /** Removes Markdown backslash escapes, e.g. `a\_b` -> `a_b`. */
