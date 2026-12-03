@@ -51,6 +51,7 @@ export interface PageDetails {
 export interface Attachment {
 	id: string;
 	fileName: string;
+	updatedAt: string;
 }
 
 export class DocmostError extends Error {
@@ -129,8 +130,17 @@ export class DocmostClient {
 		return res.arrayBuffer;
 	}
 
-	async uploadFile(pageId: string, fileName: string, data: ArrayBuffer, mimeType: string): Promise<Attachment> {
-		const { body, contentType } = buildMultipart({ pageId }, { name: 'file', fileName, mimeType, data });
+	/** Uploads a file, replacing the attachment `attachmentId` if given. */
+	async uploadFile(
+		pageId: string,
+		fileName: string,
+		data: ArrayBuffer,
+		mimeType: string,
+		attachmentId?: string,
+	): Promise<Attachment> {
+		const fields: Record<string, string> = { pageId };
+		if (attachmentId) fields.attachmentId = attachmentId;
+		const { body, contentType } = buildMultipart(fields, { name: 'file', fileName, mimeType, data });
 		const res = await this.send(() => ({
 			url: `${this.baseUrl}/api/files/upload`,
 			method: 'POST',

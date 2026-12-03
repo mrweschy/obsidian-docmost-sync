@@ -1,5 +1,6 @@
 import { debounce, normalizePath, Notice, Plugin, type TAbstractFile, TFile } from 'obsidian';
 import { type AuthConfig, DocmostClient } from './api';
+import { addDiagramButtons } from './diagram-editor';
 import { obsidianHttp } from './http';
 import { t } from './i18n';
 import { ObsidianFs } from './obsidian-fs';
@@ -13,6 +14,7 @@ import {
 	SECRET_PASSWORD,
 	SYNC_AFTER_EDIT_SECONDS,
 } from './settings';
+import { type Diagram, saveDiagram } from './sync/diagrams';
 import { ATTACHMENTS_FOLDER, SyncEngine, type SyncResult } from './sync/engine';
 import { joinPath, sanitizeName } from './sync/paths';
 import { emptyState, type SyncState } from './sync/state';
@@ -68,6 +70,7 @@ export default class DocmostSyncPlugin extends Plugin {
 			);
 			this.pageFolders.load();
 			hideEmptyPropertyBoxes(this);
+			addDiagramButtons(this);
 			if (this.settings.syncOnStartup) void this.runSync(true);
 		});
 	}
@@ -229,14 +232,29 @@ export default class DocmostSyncPlugin extends Plugin {
 			if (!auto) new Notice(t.syncFailed(message));
 			this.setStatus(t.statusFailed, message);
 		} finally {
-			// The engine updates the state as it goes, so save it even after a failure.
-			await this.savePluginData();
 			progress?.hide();
-			this.syncing = false;
-			if (this.syncAgain) {
-				this.syncAgain = false;
-				void this.runSync(true);
-			}
+			await this.endSync();
+		}
+	}
+
+	private async endSync(): Promise<void> {
+		// The state is updated along the way, so save it even after a failure.
+		await this.savePluginData();
+		this.syncing = false;
+		if (this.syncAgain) {
+			this.syncAgain = false;
+			void this.runSync(true);
+		}
+	}
+
+	/** Saves an edited diagram; counts as a sync, so no other one changes the same page meanwhile. */
+	async saveDiagram(diagram: Diagram): Promise<{ newerVersion?: string }> {
+		while (this.syncing) await sleep(100);
+		this.syncing = true;
+		try {
+			return await saveDiagram(this.getClient(), new ObsidianFs(this.app), this.state, diagram);
+		} finally {
+			await this.endSync();
 		}
 	}
 

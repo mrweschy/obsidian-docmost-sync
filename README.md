@@ -5,6 +5,7 @@ Two-way sync between [Docmost](https://docmost.com) spaces and a folder in your 
 - Pulls the page tree of the selected spaces as Markdown notes (one subfolder per space).
 - Pushes local edits, renamed notes (as new page titles) and new notes (as new pages) back to Docmost.
 - Downloads images and attachments into the vault and uploads new local images and files.
+- Shows Docmost's Draw.io diagrams and lets you edit them in Obsidian.
 - Detects conflicts and never silently overwrites your local changes.
 - Syncs automatically on startup, at a regular interval and shortly after you edit a note, or manually on demand.
 
@@ -18,7 +19,7 @@ Two-way sync between [Docmost](https://docmost.com) spaces and a folder in your 
 
 ## Network use, accounts and data
 
-- **Network:** The plugin connects only to the Docmost server whose URL you enter. It logs in there and downloads and uploads pages, images and attachments. It sends nothing to any other service and collects no telemetry.
+- **Network:** The plugin connects to the Docmost server whose URL you enter. It logs in there and downloads and uploads pages, images and attachments. Only when you edit a Draw.io diagram, it also loads the Draw.io editor from `embed.diagrams.net`, which Docmost uses by default as well, and opens the diagram in it. It connects to no other service and collects no telemetry.
 - **Account:** You need an account on a Docmost server. The plugin is free. Logging in with an API key requires a paid Docmost Enterprise license; email and password work with the free Community edition.
 - **Files:** The plugin reads and changes only the notes and attachments in the vault folder you set for it, and its own settings. When it renames or moves a note, Obsidian updates links to it in other notes, as with any rename, if *Automatically update internal links* is on. Notes it removes go to the trash you chose under *Settings > Files and links*; folders it empties are deleted. Your credentials are kept in Obsidian's secret storage.
 
@@ -84,6 +85,10 @@ Images and files you paste or drop into a note inside a space folder are stored 
 
 In the file explorer, a page with subpages appears as a single folder, like in Docmost: click its name to open the page, click the arrow to show its subpages. To add a subpage, right-click a page and choose **New subpage**; a page without subpages gets its folder this way. To add a top-level page, right-click the space folder and choose **New page**. Renaming or moving the folder also renames or moves the page and vice versa. To see the page notes and folders separately, turn off *Show pages with subpages as one item* in the plugin settings.
 
+### Diagrams
+
+To edit a Draw.io diagram, point at it in a note and click the pencil. *Save & Exit* saves it in Docmost and in your vault right away. If someone else changed the diagram in Docmost while you were editing it, the plugin asks before it overwrites their version. Editing needs an internet connection. New diagrams are created in Docmost.
+
 ### What happens on sync
 
 | Situation | Result |
@@ -101,7 +106,8 @@ In the file explorer, a page with subpages appears as a single folder, like in D
 
 - **Pushing replaces the page content with the Markdown version.** Docmost-specific content that has no Markdown equivalent (e.g. embeds, mentions, colors) can be simplified or lost when you edit such a page in Obsidian. Pages you only read in Obsidian are not affected.
 - Obsidian-specific syntax is not understood by Docmost: `[[wikilinks]]` and similar are escaped and come back as plain text. Image embeds (`![[image.png]]`) are converted to regular image links and uploaded. A PDF embed (`![[file.pdf]]` or `![](file.pdf)`) on its own line becomes a Docmost PDF viewer; inside a paragraph it becomes a link.
-- Draw.io and Excalidraw diagrams are shown as images in Obsidian and can only be edited in Docmost. Editing the note in Obsidian resets their size and alignment in Docmost, and a diagram that is not on its own line becomes a regular image there.
+- Excalidraw drawings are shown as images in Obsidian and can only be edited in Docmost.
+- Editing the text of a note in Obsidian resets the size and alignment of its Draw.io and Excalidraw diagrams in Docmost, and a diagram that is not on its own line becomes a regular image there.
 - Callouts (`> [!info] Title`) become Docmost callouts and vice versa. Docmost callouts have no title, so it is the bold first paragraph there. Types Docmost does not have, such as `tip` or `todo`, are shown as the closest Docmost type; your note keeps its type.
 - Moving or deleting notes in Obsidian is not transferred to Docmost.
 - Links between Docmost pages keep pointing to the Docmost web app.

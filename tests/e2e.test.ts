@@ -6,6 +6,7 @@ import https from 'node:https';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DocmostClient, type HttpFn, type Space } from '../src/api';
 import { nodeRequest } from '../src/node-http';
+import { drawioDiagrams, loadDiagram, saveDiagram } from '../src/sync/diagrams';
 import { SyncEngine } from '../src/sync/engine';
 import { getFrontmatterValue, parseNote } from '../src/sync/markdown';
 import { emptyState } from '../src/sync/state';
@@ -220,6 +221,35 @@ describe.skipIf(!url)('sync against a real Docmost server', () => {
 		expect(html.content).toContain('<strong>Text</strong>, edited locally');
 		expect(body(path).match(image)).toHaveLength(4);
 		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
+	});
+
+	it('saves a diagram edited in Obsidian', async () => {
+		const svgOf = (color: string) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" fill="${color}"/>`).buffer as ArrayBuffer;
+		const page = await client.createPage(space.id, null, 'Edited diagram', 'placeholder');
+		const file = await client.uploadFile(page.id, 'diagram.drawio.svg', svgOf('red'), 'image/svg+xml');
+		await client.updatePage(page.id, {
+			markdown: `Text\n\n<div data-type="drawio" data-src="/api/files/${file.id}/diagram.drawio.svg?t=1" data-width="321" data-align="left" data-attachment-id="${file.id}"></div>`,
+		});
+		expect(await sync()).toMatchObject({ pulled: 1, errors: [] });
+		const path = drawioDiagrams(state).find((d) => d.id === file.id)?.path as string;
+
+		// With a local edit that is not uploaded yet, saving must not lead to a conflict.
+		editBody(`${folder}/Edited diagram.md`, (b) => b.replace('Text', 'Text, edited locally'));
+		const diagram = await loadDiagram(client, file.id);
+		expect(await saveDiagram(client, fs, state, { ...diagram, svg: svgOf('blue') })).toEqual({});
+		expect(new TextDecoder().decode(await fs.readBinary(path))).toContain('blue');
+		const html = await client.post<{ content: string }>('pages/info', { pageId: page.id, format: 'html' });
+		expect(html.content).toMatch(/data-src="[^"]*\?t=\d{13}"/);
+		expect(html.content).toContain('data-width="321"');
+		expect(html.content).toContain('data-align="left"');
+		expect(await sync()).toMatchObject({ pulled: 0, pushed: 1, conflicts: [], errors: [] });
+		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
+
+		// `diagram` is outdated now.
+		const { newerVersion } = await saveDiagram(client, fs, state, { ...diagram, svg: svgOf('green') });
+		const latest = await loadDiagram(client, file.id);
+		expect(newerVersion).toBe(latest.savedAt);
+		expect(new TextDecoder().decode(latest.svg)).toContain('blue');
 	});
 
 	it('keeps callouts in both directions', async () => {

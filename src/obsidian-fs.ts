@@ -2,6 +2,12 @@ import { type App, MarkdownView, TFile } from 'obsidian';
 import type { SyncFs } from './sync/engine';
 import { dirname } from './sync/paths';
 
+/** Whether an image element shows `file`, possibly an older version of it. */
+export function showsFile(app: App, img: HTMLElement, file: TFile): boolean {
+	// The query is the time the file was modified.
+	return img.getAttribute('src')?.split('?')[0] === app.vault.getResourcePath(file).split('?')[0];
+}
+
 /** SyncFs backed by Obsidian's Vault API. */
 export class ObsidianFs implements SyncFs {
 	constructor(private readonly app: App) {}
@@ -50,11 +56,10 @@ export class ObsidianFs implements SyncFs {
 	/** Open notes keep showing the old version of an image until they are opened again. */
 	private refreshImage(file: TFile): void {
 		const url = this.app.vault.getResourcePath(file);
-		const withoutTime = (src: string | null) => src?.split('?')[0];
 		this.app.workspace.iterateAllLeaves(({ view }) => {
 			if (view instanceof MarkdownView) view.previewMode.rerender(true);
 			view.containerEl.querySelectorAll('img').forEach((img) => {
-				if (withoutTime(img.getAttribute('src')) === withoutTime(url)) img.src = url;
+				if (showsFile(this.app, img, file)) img.src = url;
 			});
 		});
 	}

@@ -18,6 +18,11 @@ const en = {
 	newSubpage: 'New subpage',
 	untitled: 'Untitled',
 
+	editDiagram: 'Edit diagram',
+	diagramUnsaved: 'The diagram has unsaved changes. Close it again to discard them.',
+	diagramConflict: 'The diagram was changed in Docmost in the meantime. Save again to overwrite that version.',
+	diagramFailed: (message: string) => `Could not open or save the diagram: ${message}`,
+
 	missingUrl: 'Please enter your Docmost URL in the plugin settings.',
 	missingApiKey: 'Please enter an API key in the plugin settings.',
 	missingPassword: 'Please enter email and password in the plugin settings.',
@@ -83,6 +88,12 @@ const de: Strings = {
 	newPage: 'Neue Seite',
 	newSubpage: 'Neue Unterseite',
 	untitled: 'Unbenannt',
+
+	editDiagram: 'Diagramm bearbeiten',
+	diagramUnsaved: 'Das Diagramm hat ungespeicherte Änderungen. Schließe es noch einmal, um sie zu verwerfen.',
+	diagramConflict:
+		'Das Diagramm wurde inzwischen in Docmost geändert. Speichere noch einmal, um diese Version zu überschreiben.',
+	diagramFailed: (message) => `Das Diagramm konnte nicht geöffnet oder gespeichert werden: ${message}`,
 
 	missingUrl: 'Bitte trage in den Plugin-Einstellungen die Adresse deines Docmost ein.',
 	missingApiKey: 'Bitte trage in den Plugin-Einstellungen einen API-Schlüssel ein.',
@@ -151,6 +162,12 @@ const fr: Strings = {
 	newPage: 'Nouvelle page',
 	newSubpage: 'Nouvelle sous-page',
 	untitled: 'Sans titre',
+
+	editDiagram: 'Modifier le diagramme',
+	diagramUnsaved: 'Le diagramme contient des modifications non enregistrées. Fermez-le à nouveau pour les abandonner.',
+	diagramConflict:
+		'Le diagramme a été modifié dans Docmost entre-temps. Enregistrez à nouveau pour écraser cette version.',
+	diagramFailed: (message) => `Impossible d’ouvrir ou d’enregistrer le diagramme : ${message}`,
 
 	missingUrl: 'Veuillez saisir l’adresse de votre Docmost dans les paramètres du plugin.',
 	missingApiKey: 'Veuillez saisir une clé API dans les paramètres du plugin.',
