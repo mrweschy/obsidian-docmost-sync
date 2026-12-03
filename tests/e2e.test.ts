@@ -196,4 +196,48 @@ describe.skipIf(!url)('sync against a real Docmost server', () => {
 		expect(html.content).toContain('End, edited locally');
 		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
 	});
+
+	it('keeps callouts in both directions', async () => {
+		const path = `${folder}/Callouts.md`;
+		const note = [
+			'> [!tip]- Use `npm ci` and [docs](https://example.com)',
+			'> First line',
+			'>',
+			'> - a',
+			'> - b',
+			'>',
+			'> > [!warning]',
+			'> > Inner',
+			'>',
+			'> ```js',
+			'> a();',
+			'>',
+			'> :::info',
+			'> ```',
+			'',
+			'Text',
+			'',
+			'> [!note]',
+			'> Untitled',
+			'',
+			'- item',
+			'',
+			'  > [!danger] In a list',
+			'  > Text',
+			'- next',
+		].join('\n');
+		fs.files.set(path, note);
+		expect(await sync()).toMatchObject({ created: 1, errors: [] });
+		const id = getFrontmatterValue(parseNote(fs.text(path)).frontmatter, 'docmost_id') as string;
+		const html = await client.post<{ content: string }>('pages/info', { pageId: id, format: 'html' });
+		expect([...html.content.matchAll(/data-callout-type="(\w+)"/g)].map((m) => m[1])).toEqual(['info', 'warning', 'note', 'danger']);
+		expect(body(path).replace(/^ +$/gm, '').trim()).toBe(note.replace('\n- next', '\n\n- next'));
+		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
+
+		// A change in Docmost keeps what only Obsidian knows.
+		const page = await client.getPage(id);
+		await client.updatePage(id, { markdown: page.content.replace('First line', 'Changed line') });
+		expect(await sync()).toMatchObject({ pulled: 1, errors: [] });
+		expect(body(path)).toContain('> [!tip]- Use `npm ci` and [docs](https://example.com)\n> Changed line\n');
+	});
 });

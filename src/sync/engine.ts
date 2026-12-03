@@ -1,4 +1,5 @@
 import type { DocmostClient, PageDetails, SidebarPage, Space } from '../api';
+import { calloutsToDocmost, calloutsToObsidian } from './callouts';
 import { basename, childFolder, computePaths, dirname, joinPath, noteName, sanitizeName } from './paths';
 import {
 	buildNote,
@@ -269,7 +270,10 @@ export class SyncEngine {
 		}
 		const newTitle = !remoteMoved && renamedLocally ? noteName(path) : undefined;
 
-		const decision = decide(hashBody(local.note.body) !== st.hash, node.updatedAt !== st.remoteUpdatedAt);
+		const localChanged = hashBody(local.note.body) !== st.hash;
+		// Notes synced before callouts were converted still contain Docmost's syntax: pull them again.
+		const outdated = !localChanged && hashBody(calloutsToObsidian(local.note.body)) !== st.hash;
+		const decision = decide(localChanged, node.updatedAt !== st.remoteUpdatedAt || outdated);
 		if (decision === 'push') {
 			await this.push(space, spaceFolder, node.id, path, local.note, newTitle);
 			this.result.pushed++;
@@ -350,7 +354,7 @@ export class SyncEngine {
 		conflictCheckBody?: string,
 	): Promise<void> {
 		const page = await this.client.getPage(pageId);
-		const body = await this.localize(page.content, spaceFolder);
+		const body = await this.localize(page.content, spaceFolder, this.byId.get(pageId)?.note.body);
 		if (conflictCheckBody !== undefined && normalizeBody(conflictCheckBody) !== normalizeBody(body)) {
 			await this.writeConflictCopy(path, { frontmatter, body: conflictCheckBody });
 		}
@@ -377,7 +381,7 @@ export class SyncEngine {
 		const page = await this.client.updatePage(pageId, { title, markdown });
 		// Store what Docmost made of the content, so formatting differences do not
 		// show up as changes on the next sync.
-		const body = await this.localize(page.content, spaceFolder);
+		const body = await this.localize(page.content, spaceFolder, note.body);
 		await this.fs.write(path, buildNote(note.frontmatter, this.linkKeys(space, page), withNewline(body)));
 		const ps = this.pageState(pageId);
 		ps.hash = hashBody(body);
@@ -396,9 +400,12 @@ export class SyncEngine {
 		this.result.conflicts.push(target);
 	}
 
-	/** Downloads Docmost files referenced in `markdown` and points the links to the vault copies. */
-	private localize(markdown: string, spaceFolder: string): Promise<string> {
-		return localizeLinks(markdown, this.client.baseUrl, async (ref) => {
+	/**
+	 * Turns Docmost's Markdown into Obsidian's: downloads the files it references, points the
+	 * links to the vault copies and converts callouts. `previous` is the note's current content.
+	 */
+	private async localize(markdown: string, spaceFolder: string, previous?: string): Promise<string> {
+		const localized = await localizeLinks(markdown, this.client.baseUrl, async (ref) => {
 			const known = this.state.attachments[ref.id];
 			if (known && (await this.fs.exists(known.path))) return known.path;
 			const path = joinPath(spaceFolder, ATTACHMENTS_FOLDER, attachmentFileName(ref.id, ref.fileName));
@@ -406,11 +413,12 @@ export class SyncEngine {
 			this.state.attachments[ref.id] = { path, url: ref.url };
 			return path;
 		});
+		return calloutsToObsidian(localized, previous);
 	}
 
-	/** Replaces links to vault files with Docmost URLs, uploading files Docmost does not have yet. */
+	/** Converts callouts and replaces links to vault files with Docmost URLs, uploading files Docmost does not have yet. */
 	private remoteize(body: string, sourcePath: string, pageId: string): Promise<string> {
-		return remoteizeLinks(body, async (target) => {
+		return remoteizeLinks(calloutsToDocmost(body), async (target) => {
 			const vaultPath = this.fs.resolveLink(target, sourcePath);
 			if (!vaultPath || vaultPath.endsWith('.md')) return null;
 			const known = Object.values(this.state.attachments).find((a) => a.path === vaultPath);

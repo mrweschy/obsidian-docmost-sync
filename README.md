@@ -100,7 +100,8 @@ In the file explorer, a page with subpages appears as a single folder, like in D
 ### Limitations
 
 - **Pushing replaces the page content with the Markdown version.** Docmost-specific content that has no Markdown equivalent (e.g. diagrams, embeds, mentions, colors) can be simplified or lost when you edit such a page in Obsidian. Pages you only read in Obsidian are not affected.
-- Obsidian-specific syntax is not understood by Docmost: `[[wikilinks]]`, callouts (`> [!note]`) and similar are escaped and come back as plain text. Image embeds (`![[image.png]]`) are converted to regular image links and uploaded. A PDF embed (`![[file.pdf]]` or `![](file.pdf)`) on its own line becomes a Docmost PDF viewer; inside a paragraph it becomes a link.
+- Obsidian-specific syntax is not understood by Docmost: `[[wikilinks]]` and similar are escaped and come back as plain text. Image embeds (`![[image.png]]`) are converted to regular image links and uploaded. A PDF embed (`![[file.pdf]]` or `![](file.pdf)`) on its own line becomes a Docmost PDF viewer; inside a paragraph it becomes a link.
+- Callouts (`> [!info] Title`) become Docmost callouts and vice versa. Docmost callouts have no title, so it is the bold first paragraph there. Types Docmost does not have, such as `tip` or `todo`, are shown as the closest Docmost type; your note keeps its type.
 - Moving or deleting notes in Obsidian is not transferred to Docmost.
 - Links between Docmost pages keep pointing to the Docmost web app.
 - Changes made in Docmost arrive with the next interval sync, not instantly.
