@@ -95,6 +95,29 @@ describe('SyncEngine with notes that are being edited', () => {
 	});
 });
 
+describe('SyncEngine with notes synced before callouts were converted', () => {
+	it('pulls them once more', async () => {
+		const path = 'Docmost/Space/Page.md';
+		const old = ':::info\nText\n:::\n';
+		const fs = new MemoryFs();
+		const state = emptyState();
+		fs.files.set(path, `---\ndocmost_id: "p1"\n---\n${old}`);
+		state.pages.p1 = { spaceId: 's1', path, remotePath: path, remoteUpdatedAt: 't1', hash: hashBody(old) };
+		const page = { id: 'p1', slugId: 'abc', title: 'Page', parentPageId: null, updatedAt: 't1' };
+		const client = {
+			baseUrl: 'https://docs.example.com',
+			listChildren: async () => [{ ...page, position: 'a0', hasChildren: false }],
+			getPage: async () => ({ ...page, spaceId: 's1', content: old }),
+		};
+		const engine = new SyncEngine(client as unknown as DocmostClient, fs, state, 'Docmost');
+		const space = { id: 's1', name: 'Space', slug: 'space' };
+
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, conflicts: [], errors: [] });
+		expect(fs.text(path)).toContain('\n> [!info]\n> Text\n');
+		expect(await engine.sync([space])).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
+	});
+});
+
 describe('SyncEngine removes attachments of deleted pages', () => {
 	const space = { id: 's1', name: 'Space', slug: 'space' };
 	const path = 'Docmost/Space/Page.md';
