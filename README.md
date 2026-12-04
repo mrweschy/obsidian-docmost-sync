@@ -21,7 +21,7 @@ Two-way sync between [Docmost](https://docmost.com) spaces and a folder in your 
 
 - **Network:** The plugin connects to the Docmost server whose URL you enter. It logs in there and downloads and uploads pages, images and attachments. Only when you edit a Draw.io diagram, it also loads the Draw.io editor from `embed.diagrams.net`, which Docmost uses by default as well, and opens the diagram in it. It connects to no other service and collects no telemetry.
 - **Account:** You need an account on a Docmost server. The plugin is free. Logging in with an API key requires a paid Docmost Enterprise license; email and password work with the free Community edition.
-- **Files:** The plugin reads and changes only the notes and attachments in the vault folder you set for it, and its own settings. When it renames or moves a note, Obsidian updates links to it in other notes, as with any rename, if *Automatically update internal links* is on. Notes it removes go to the trash you chose under *Settings > Files and links*; folders it empties are deleted. Your credentials are kept in Obsidian's secret storage.
+- **Files:** The plugin syncs only the notes and attachments in the space folders. It gets the list of all files in the vault from Obsidian to find them. When a page was deleted in Docmost, it also reads your other notes and canvases, to keep images and files of that page that you still use there. Those notes and canvases are never uploaded. When it renames or moves a note, Obsidian updates links to it in other notes, as with any rename, if *Automatically update internal links* is on. Notes it removes go to the trash you chose under *Settings > Files and links*; folders it empties are deleted. Your credentials are kept in Obsidian's secret storage.
 
 ## Installation
 
@@ -61,7 +61,7 @@ A notice shows what was pulled, pushed, created and removed. Errors are listed i
 
 ### Which notes are synced
 
-Only Markdown notes inside `<vault folder>/<space name>/` (e.g. `Docmost/General/`) take part in the sync. Notes anywhere else in the vault are never read, uploaded or changed. To turn an existing note into a Docmost page, move it into a space folder and sync. The `_attachments` folders and conflict copies are not uploaded as pages.
+Only Markdown notes inside `<vault folder>/<space name>/` (e.g. `Docmost/General/`) take part in the sync. Notes anywhere else in the vault are never uploaded or changed. To turn an existing note into a Docmost page, move it into a space folder and sync. The `_attachments` folders and conflict copies are not uploaded as pages.
 
 ### Layout
 
