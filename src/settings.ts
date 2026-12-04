@@ -147,7 +147,7 @@ export class DocmostSettingTab extends PluginSettingTab {
 			this.secretRow(t.passwordName, t.passwordDesc, SECRET_PASSWORD, () => !apiKey()),
 			row(t.folderName, t.folderDesc, (s) =>
 				s.addText((text) => {
-					text.setValue(settings.rootFolder);
+					text.setPlaceholder(t.folderPlaceholder).setValue(settings.rootFolder);
 					// Not on every key press, because the space folders are moved.
 					text.inputEl.addEventListener('change', () => {
 						void changeRootFolder(this.plugin, text.getValue()).finally(() => {

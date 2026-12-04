@@ -55,6 +55,7 @@ const en = {
 	passwordDesc: 'Accounts with MFA or enforced SSO cannot log in this way; use an API key instead.',
 	folderName: 'Vault folder',
 	folderDesc: 'Docmost spaces are synced into subfolders of this folder. Leave it empty to use the top level of the vault.',
+	folderPlaceholder: 'Vault root',
 	folderTaken: (path: string) => `There is already a folder "${path}" in your vault. Rename it first, then change the vault folder.`,
 	combineName: 'Show pages with subpages as one item',
 	combineDesc:
@@ -132,6 +133,7 @@ const de: Strings = {
 	folderName: 'Ordner im Vault',
 	folderDesc:
 		'Docmost-Bereiche werden in Unterordner dieses Ordners synchronisiert. Lass das Feld leer, um die oberste Ebene des Vaults zu verwenden.',
+	folderPlaceholder: 'Root-Verzeichnis',
 	folderTaken: (path) =>
 		`In deinem Vault gibt es schon einen Ordner „${path}“. Benenne ihn zuerst um und ändere dann den Ordner im Vault.`,
 	combineName: 'Seiten mit Unterseiten als einen Eintrag anzeigen',
@@ -213,6 +215,7 @@ const fr: Strings = {
 	folderName: 'Dossier du coffre',
 	folderDesc:
 		'Les espaces Docmost sont synchronisés dans des sous-dossiers de ce dossier. Laissez le champ vide pour utiliser le premier niveau du coffre.',
+	folderPlaceholder: 'Racine du coffre',
 	folderTaken: (path) =>
 		`Votre coffre contient déjà un dossier « ${path} ». Renommez-le d’abord, puis changez le dossier du coffre.`,
 	combineName: 'Afficher les pages avec sous-pages comme un seul élément',
