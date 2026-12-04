@@ -118,6 +118,44 @@ describe('SyncEngine with notes synced before callouts were converted', () => {
 	});
 });
 
+describe('SyncEngine at the top level of the vault', () => {
+	const space = { id: 's1', name: 'Space', slug: 'space' };
+	const node = { id: 'p1', slugId: 'abc', title: 'Page', parentPageId: null, position: 'a0', updatedAt: 't1', hasChildren: false };
+
+	function setup() {
+		const fs = new MemoryFs();
+		const state = emptyState();
+		const client = {
+			baseUrl: 'https://docs.example.com',
+			listChildren: vi.fn(async () => [node]),
+			getPage: vi.fn(async () => ({ ...node, spaceId: 's1', content: 'Text' })),
+			createPage: vi.fn(),
+		};
+		const engine = new SyncEngine(client as unknown as DocmostClient, fs, state, '');
+		return { fs, client, engine };
+	}
+
+	it('syncs the space folder and does not read other notes', async () => {
+		const { fs, engine } = setup();
+		fs.files.set('Private.md', 'Private');
+		fs.files.set('Spaceship/Private.md', 'Private');
+		const read = vi.spyOn(fs, 'read');
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, created: 0, errors: [] });
+		expect(fs.text('Space/Page.md')).toContain('Text');
+		expect(await engine.sync([space])).toMatchObject({ pulled: 0, created: 0, errors: [] });
+		expect(read.mock.calls.flat()).toEqual(['Space/Page.md']);
+	});
+
+	it('does not upload the notes of a folder that only has the same name as a space', async () => {
+		const { fs, client, engine } = setup();
+		fs.files.set('Space/Private.md', 'Private');
+		const result = await engine.sync([space]);
+		expect(result.errors).toEqual([expect.stringContaining('"Space" already has notes')]);
+		expect(client.createPage).not.toHaveBeenCalled();
+		expect([...fs.files.keys()]).toEqual(['Space/Private.md']);
+	});
+});
+
 describe('SyncEngine with diagrams', () => {
 	const space = { id: 's1', name: 'Space', slug: 'space' };
 	const path = 'Docmost/Space/Page.md';

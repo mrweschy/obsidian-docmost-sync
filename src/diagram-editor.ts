@@ -61,8 +61,8 @@ async function openDiagram(plugin: DocmostSyncPlugin, id: string): Promise<void>
 		// Always starts with Docmost's latest version, which may not be synced yet.
 		const diagram = await loadDiagram(plugin.getClient(), id);
 		new DiagramEditor(plugin.app, diagram.svg, async (svg) => {
-			const { newerVersion } = await plugin.betweenSyncs((client, fs) =>
-				saveDiagram(client, fs, plugin.state, { ...diagram, svg }),
+			const { newerVersion } = await plugin.betweenSyncs((fs) =>
+				saveDiagram(plugin.getClient(), fs, plugin.state, { ...diagram, svg }),
 			);
 			if (newerVersion) diagram.savedAt = newerVersion;
 			return !newerVersion;
@@ -117,8 +117,8 @@ async function insertDiagram(
 
 	const page = pageId;
 	new DiagramEditor(plugin.app, null, async (svg) => {
-		const path = await plugin.betweenSyncs((client, fs) =>
-			createDiagram(client, fs, plugin.state, page, spaceFolder, svg),
+		const path = await plugin.betweenSyncs((fs) =>
+			createDiagram(plugin.getClient(), fs, plugin.state, page, spaceFolder, svg),
 		);
 		const file = vault.getFileByPath(path);
 		if (!file || !info.file) return true;

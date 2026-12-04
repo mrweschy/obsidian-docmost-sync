@@ -34,7 +34,7 @@ To install a version by hand, download `main.js`, `manifest.json` and `styles.cs
 1. Open *Settings > Docmost Sync*.
 2. Enter your Docmost URL, e.g. `https://docs.example.com`.
 3. Choose the authentication method and enter your credentials. They are stored in Obsidian's secret storage, not in the plugin's `data.json`.
-4. Optionally change the vault folder (default: `Docmost`). This is a folder *inside* your vault, so a vault named `Notes` gets `Notes/Docmost/…`.
+4. Optionally change the vault folder (default: `Docmost`). This is a folder *inside* your vault, so a vault named `Notes` gets `Notes/Docmost/…`. If you leave it empty, the spaces are at the top level of the vault. When you change it later, the plugin moves the synced spaces.
 5. Click **Test**, then **Load spaces** and enable the spaces you want to sync.
 
 The plugin uses Obsidian's display language (*Settings > General > Language*). English, German and French are available; other languages fall back to English. Error messages about the connection to Docmost and the file names the sync creates (conflict copies, pages without a title) stay in English.

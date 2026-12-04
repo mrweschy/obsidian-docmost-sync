@@ -54,7 +54,8 @@ const en = {
 	passwordName: 'Password',
 	passwordDesc: 'Accounts with MFA or enforced SSO cannot log in this way; use an API key instead.',
 	folderName: 'Vault folder',
-	folderDesc: 'Docmost spaces are synced into subfolders of this folder.',
+	folderDesc: 'Docmost spaces are synced into subfolders of this folder. Leave it empty to use the top level of the vault.',
+	folderTaken: (path: string) => `There is already a folder "${path}" in your vault. Rename it first, then change the vault folder.`,
 	combineName: 'Show pages with subpages as one item',
 	combineDesc:
 		'In the file explorer, a page with subpages appears as a single folder: click its name to open the page and the arrow to show its subpages.',
@@ -129,7 +130,10 @@ const de: Strings = {
 	passwordDesc:
 		'Konten mit Zwei-Faktor-Authentifizierung oder erzwungenem SSO können sich so nicht anmelden; nutze stattdessen einen API-Schlüssel.',
 	folderName: 'Ordner im Vault',
-	folderDesc: 'Docmost-Bereiche werden in Unterordner dieses Ordners synchronisiert.',
+	folderDesc:
+		'Docmost-Bereiche werden in Unterordner dieses Ordners synchronisiert. Lass das Feld leer, um die oberste Ebene des Vaults zu verwenden.',
+	folderTaken: (path) =>
+		`In deinem Vault gibt es schon einen Ordner „${path}“. Benenne ihn zuerst um und ändere dann den Ordner im Vault.`,
 	combineName: 'Seiten mit Unterseiten als einen Eintrag anzeigen',
 	combineDesc:
 		'Im Datei-Explorer erscheint eine Seite mit Unterseiten als ein einziger Ordner: Ein Klick auf den Namen öffnet die Seite, der Pfeil zeigt die Unterseiten.',
@@ -207,7 +211,10 @@ const fr: Strings = {
 	passwordDesc:
 		'Les comptes avec authentification à deux facteurs ou SSO obligatoire ne peuvent pas se connecter ainsi ; utilisez plutôt une clé API.',
 	folderName: 'Dossier du coffre',
-	folderDesc: 'Les espaces Docmost sont synchronisés dans des sous-dossiers de ce dossier.',
+	folderDesc:
+		'Les espaces Docmost sont synchronisés dans des sous-dossiers de ce dossier. Laissez le champ vide pour utiliser le premier niveau du coffre.',
+	folderTaken: (path) =>
+		`Votre coffre contient déjà un dossier « ${path} ». Renommez-le d’abord, puis changez le dossier du coffre.`,
 	combineName: 'Afficher les pages avec sous-pages comme un seul élément',
 	combineDesc:
 		'Dans l’explorateur de fichiers, une page avec des sous-pages apparaît comme un seul dossier : cliquez sur son nom pour ouvrir la page et sur la flèche pour afficher ses sous-pages.',

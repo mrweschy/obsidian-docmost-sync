@@ -9,7 +9,7 @@ export class MemoryFs implements SyncFs {
 	readonly mtimes = new Map<string, number>();
 
 	async listMarkdown(folder: string): Promise<string[]> {
-		return [...this.files.keys()].filter((p) => p.startsWith(`${folder}/`) && p.endsWith('.md')).sort();
+		return [...this.files.keys()].filter((p) => p.startsWith(folder && `${folder}/`) && p.endsWith('.md')).sort();
 	}
 	async listLinkSources(): Promise<string[]> {
 		return [...this.files.keys()].filter((p) => /\.(md|canvas)$/.test(p)).sort();

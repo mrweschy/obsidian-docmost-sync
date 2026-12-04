@@ -234,7 +234,7 @@ function unwrapTarget(target: string): string {
 	return target.startsWith('<') && target.endsWith('>') ? target.slice(1, -1) : target;
 }
 
-function encodeLinkPath(path: string): string {
+export function encodeLinkPath(path: string): string {
 	return path.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
 }
 

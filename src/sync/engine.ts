@@ -96,13 +96,14 @@ export class SyncEngine {
 		private readonly client: DocmostClient,
 		private readonly fs: SyncFs,
 		private readonly state: SyncState,
+		/** The folder that contains the spaces, '' for the top level of the vault. */
 		private readonly rootFolder: string,
 		private readonly now: () => Date = () => new Date(),
 	) {}
 
 	async sync(spaces: Space[], options: SyncOptions = {}): Promise<SyncResult> {
 		this.result = emptyResult();
-		await this.indexLocalNotes(options.skipModifiedAfter);
+		await this.indexLocalNotes(spaces, options.skipModifiedAfter);
 		for (const space of spaces) {
 			try {
 				await this.syncSpace(space);
@@ -168,13 +169,17 @@ export class SyncEngine {
 		for (const folder of folders) await this.fs.removeFolderIfEmpty(folder);
 	}
 
-	private async indexLocalNotes(skipModifiedAfter?: number): Promise<void> {
+	private async indexLocalNotes(spaces: Space[], skipModifiedAfter?: number): Promise<void> {
 		this.byId.clear();
 		this.idByPath.clear();
 		this.unlinked = [];
 		this.busy.clear();
+		const spaceFolders = spaces.map((space) => this.spaceFolder(space));
+		const synced = new Set(Object.values(this.state.pages).map((page) => page.path));
 		for (const path of await this.fs.listMarkdown(this.rootFolder)) {
 			if (path.split('/').includes(ATTACHMENTS_FOLDER)) continue;
+			// At the top level of the vault, the other notes have nothing to do with the sync.
+			if (!this.rootFolder && !synced.has(path) && !spaceFolders.some((folder) => path.startsWith(`${folder}/`))) continue;
 			const note = parseNote(await this.fs.read(path));
 			if (getFrontmatterValue(note.frontmatter, 'docmost_conflict') === 'true') continue;
 			if (skipModifiedAfter !== undefined && (await this.fs.modifiedAt(path)) > skipModifiedAfter) this.busy.add(path);
@@ -188,8 +193,20 @@ export class SyncEngine {
 		}
 	}
 
+	private spaceFolder(space: Space): string {
+		return joinPath(this.rootFolder, sanitizeName(space.name));
+	}
+
 	private async syncSpace(space: Space): Promise<void> {
-		const spaceFolder = joinPath(this.rootFolder, sanitizeName(space.name));
+		const spaceFolder = this.spaceFolder(space);
+		// At the top level of the vault, a folder with the name of the space may have nothing to do with it.
+		if (
+			!this.rootFolder &&
+			!Object.values(this.state.pages).some((page) => page.spaceId === space.id) &&
+			this.unlinked.some((note) => note.path.startsWith(`${spaceFolder}/`))
+		) {
+			throw new Error(`The folder "${spaceFolder}" already has notes that are not from Docmost. Rename it and sync again.`);
+		}
 		// The whole tree is loaded before anything is changed, so a failed
 		// request can never be mistaken for deleted pages.
 		const tree = await this.fetchTree(space.id);

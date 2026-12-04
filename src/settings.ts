@@ -1,6 +1,7 @@
 import { type App, Notice, PluginSettingTab, requireApiVersion, Setting, type SettingDefinitionItem } from 'obsidian';
 import { t } from './i18n';
 import type DocmostSyncPlugin from './main';
+import { changeRootFolder } from './root-folder';
 
 export interface SpaceSetting {
 	id: string;
@@ -145,12 +146,16 @@ export class DocmostSettingTab extends PluginSettingTab {
 			),
 			this.secretRow(t.passwordName, t.passwordDesc, SECRET_PASSWORD, () => !apiKey()),
 			row(t.folderName, t.folderDesc, (s) =>
-				s.addText((text) =>
-					text.setValue(settings.rootFolder).onChange(async (value) => {
-						settings.rootFolder = value.trim().replace(/^\/+|\/+$/g, '') || DEFAULT_SETTINGS.rootFolder;
-						await this.plugin.saveSettings();
-					}),
-				),
+				s.addText((text) => {
+					text.setValue(settings.rootFolder);
+					// Not on every key press, because the space folders are moved.
+					text.inputEl.addEventListener('change', () => {
+						void changeRootFolder(this.plugin, text.getValue()).finally(() => {
+							// Must not be returned: `text` has a then() method, so the promise would wait for it forever.
+							text.setValue(settings.rootFolder);
+						});
+					});
+				}),
 			),
 			row(t.combineName, t.combineDesc, (s) =>
 				s.addToggle((toggle) =>

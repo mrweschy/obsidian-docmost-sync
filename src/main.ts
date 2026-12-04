@@ -1,4 +1,4 @@
-import { debounce, normalizePath, Notice, Plugin, type TAbstractFile, TFile } from 'obsidian';
+import { debounce, Notice, Plugin, type TAbstractFile, TFile } from 'obsidian';
 import { type AuthConfig, DocmostClient } from './api';
 import { addDiagramButtons, addInsertDiagram } from './diagram-editor';
 import { obsidianHttp } from './http';
@@ -6,6 +6,7 @@ import { t } from './i18n';
 import { ObsidianFs } from './obsidian-fs';
 import { PageFolders } from './page-folders';
 import { hideEmptyPropertyBoxes } from './property-box';
+import { normalizeRoot } from './root-folder';
 import {
 	DEFAULT_SETTINGS,
 	type DocmostSettings,
@@ -46,6 +47,7 @@ export default class DocmostSyncPlugin extends Plugin {
 	async onload(): Promise<void> {
 		const data = ((await this.loadData()) ?? {}) as Partial<PluginData>;
 		this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+		this.settings.rootFolder = normalizeRoot(this.settings.rootFolder);
 		this.state = { ...emptyState(), ...data.state };
 
 		this.addSettingTab(new DocmostSettingTab(this.app, this));
@@ -149,9 +151,8 @@ export default class DocmostSyncPlugin extends Plugin {
 
 	/** The folder of the enabled space that contains `path`, or null. */
 	spaceFolderOf(path: string): string | null {
-		const root = normalizePath(this.settings.rootFolder);
 		for (const space of this.settings.spaces) {
-			const folder = joinPath(root, sanitizeName(space.name));
+			const folder = joinPath(this.settings.rootFolder, sanitizeName(space.name));
 			if (space.enabled && path.startsWith(`${folder}/`)) return folder;
 		}
 		return null;
@@ -215,7 +216,7 @@ export default class DocmostSyncPlugin extends Plugin {
 				this.getClient(),
 				new ObsidianFs(this.app),
 				this.state,
-				normalizePath(this.settings.rootFolder),
+				this.settings.rootFolder,
 			);
 			const options = auto ? { skipModifiedAfter: Date.now() - ACTIVE_EDIT_WINDOW_MS } : {};
 			const result = await engine.sync(spaces, options);
@@ -248,11 +249,11 @@ export default class DocmostSyncPlugin extends Plugin {
 	}
 
 	/** Runs `action` while no sync does, so both do not change the same page at once. */
-	async betweenSyncs<T>(action: (client: DocmostClient, fs: SyncFs) => Promise<T>): Promise<T> {
+	async betweenSyncs<T>(action: (fs: SyncFs) => Promise<T>): Promise<T> {
 		while (this.syncing) await sleep(100);
 		this.syncing = true;
 		try {
-			return await action(this.getClient(), new ObsidianFs(this.app));
+			return await action(new ObsidianFs(this.app));
 		} finally {
 			await this.endSync();
 		}
