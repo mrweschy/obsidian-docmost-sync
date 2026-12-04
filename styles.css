@@ -30,10 +30,11 @@ body.docmost-sync-hide-attachments .nav-folder-title[data-path$='/_attachments']
 	display: none;
 }
 
-/* Edit button at the top right of a Draw.io diagram; its position is set in diagram-editor.ts. */
+/* Edit button at the top left of a Draw.io diagram; its position is set in diagram-editor.ts.
+   Obsidian's own buttons are at the top right and have the z-index 2. */
 .docmost-sync-edit-diagram {
 	position: absolute;
-	transform: translateX(-100%);
+	z-index: 3;
 	background-color: var(--background-primary);
 }
 

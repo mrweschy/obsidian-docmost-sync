@@ -18,6 +18,8 @@ const en = {
 	newSubpage: 'New subpage',
 	untitled: 'Untitled',
 
+	insertDiagram: 'Insert Draw.io diagram',
+	drawioDiagram: 'Draw.io diagram',
 	editDiagram: 'Edit diagram',
 	diagramUnsaved: 'The diagram has unsaved changes. Close it again to discard them.',
 	diagramConflict: 'The diagram was changed in Docmost in the meantime. Save again to overwrite that version.',
@@ -89,6 +91,8 @@ const de: Strings = {
 	newSubpage: 'Neue Unterseite',
 	untitled: 'Unbenannt',
 
+	insertDiagram: 'Draw.io-Diagramm einfügen',
+	drawioDiagram: 'Draw.io-Diagramm',
 	editDiagram: 'Diagramm bearbeiten',
 	diagramUnsaved: 'Das Diagramm hat ungespeicherte Änderungen. Schließe es noch einmal, um sie zu verwerfen.',
 	diagramConflict:
@@ -163,6 +167,8 @@ const fr: Strings = {
 	newSubpage: 'Nouvelle sous-page',
 	untitled: 'Sans titre',
 
+	insertDiagram: 'Insérer un diagramme Draw.io',
+	drawioDiagram: 'Diagramme Draw.io',
 	editDiagram: 'Modifier le diagramme',
 	diagramUnsaved: 'Le diagramme contient des modifications non enregistrées. Fermez-le à nouveau pour les abandonner.',
 	diagramConflict:

@@ -1,8 +1,19 @@
-import { arrayBufferToBase64, base64ToArrayBuffer, getLanguage, Modal, Notice, setIcon } from 'obsidian';
+import {
+	type App,
+	arrayBufferToBase64,
+	base64ToArrayBuffer,
+	type Editor,
+	getLanguage,
+	type MarkdownFileInfo,
+	MarkdownView,
+	Modal,
+	Notice,
+	setIcon,
+} from 'obsidian';
 import { t } from './i18n';
 import type DocmostSyncPlugin from './main';
 import { showsFile } from './obsidian-fs';
-import { type Diagram, drawioDiagrams, loadDiagram } from './sync/diagrams';
+import { createDiagram, drawioDiagrams, loadDiagram, saveDiagram } from './sync/diagrams';
 
 /** The Draw.io editor Docmost uses by default as well. */
 const EDITOR_URL = 'https://embed.diagrams.net';
@@ -26,7 +37,7 @@ export function addDiagramButtons(plugin: DocmostSyncPlugin): void {
 			attr: { 'aria-label': t.editDiagram },
 		});
 		setIcon(button, 'pencil');
-		button.setCssStyles({ top: `${img.offsetTop}px`, left: `${img.offsetLeft + img.offsetWidth}px` });
+		button.setCssStyles({ top: `${img.offsetTop}px`, left: `${img.offsetLeft}px` });
 		// Keeps the editor from moving the cursor to the image.
 		button.addEventListener('mousedown', (e) => {
 			e.preventDefault();
@@ -48,21 +59,93 @@ export function addDiagramButtons(plugin: DocmostSyncPlugin): void {
 async function openDiagram(plugin: DocmostSyncPlugin, id: string): Promise<void> {
 	try {
 		// Always starts with Docmost's latest version, which may not be synced yet.
-		new DiagramEditor(plugin, await loadDiagram(plugin.getClient(), id)).open();
+		const diagram = await loadDiagram(plugin.getClient(), id);
+		new DiagramEditor(plugin.app, diagram.svg, async (svg) => {
+			const { newerVersion } = await plugin.betweenSyncs((client, fs) =>
+				saveDiagram(client, fs, plugin.state, { ...diagram, svg }),
+			);
+			if (newerVersion) diagram.savedAt = newerVersion;
+			return !newerVersion;
+		}).open();
 	} catch (err) {
 		new Notice(t.diagramFailed(err instanceof Error ? err.message : String(err)));
 	}
+}
+
+/** Adds a command and an entry in the editor's "Insert" menu for new Draw.io diagrams. */
+export function addInsertDiagram(plugin: DocmostSyncPlugin): void {
+	plugin.addCommand({
+		id: 'insert-drawio-diagram',
+		name: t.insertDiagram,
+		editorCheckCallback: (checking, editor, info) => {
+			const spaceFolder = plugin.spaceFolderOf(info.file?.path ?? '');
+			if (spaceFolder !== null && !checking) void insertDiagram(plugin, editor, info, spaceFolder);
+			return spaceFolder !== null;
+		},
+	});
+	plugin.registerEvent(
+		plugin.app.workspace.on('editor-menu', (menu, editor, info) => {
+			const spaceFolder = plugin.spaceFolderOf(info.file?.path ?? '');
+			if (spaceFolder === null) return;
+			menu.addItem((item) =>
+				item
+					.setSection('selection.insert.advanced')
+					.setTitle(t.drawioDiagram)
+					.setIcon('workflow')
+					.onClick(() => void insertDiagram(plugin, editor, info, spaceFolder)),
+			);
+		}),
+	);
+}
+
+async function insertDiagram(
+	plugin: DocmostSyncPlugin,
+	editor: Editor,
+	info: MarkdownView | MarkdownFileInfo,
+	spaceFolder: string,
+): Promise<void> {
+	const { vault, fileManager } = plugin.app;
+	const findPage = () => Object.keys(plugin.state.pages).find((id) => plugin.state.pages[id]?.path === info.file?.path);
+	let pageId = findPage();
+	if (!pageId) {
+		// A new note gets its page in Docmost with the next sync.
+		if (info instanceof MarkdownView) await info.save();
+		await plugin.runSync();
+		pageId = findPage();
+	}
+	if (!pageId) return; // the sync has shown the reason
+
+	const page = pageId;
+	new DiagramEditor(plugin.app, null, async (svg) => {
+		const path = await plugin.betweenSyncs((client, fs) =>
+			createDiagram(client, fs, plugin.state, page, spaceFolder, svg),
+		);
+		const file = vault.getFileByPath(path);
+		if (!file || !info.file) return true;
+		const cursor = editor.getCursor('to');
+		// Only on its own line it becomes a diagram in Docmost.
+		const line = editor.getLine(cursor.line);
+		const before = line.slice(0, cursor.ch).trim() ? '\n\n' : '';
+		const after = line.slice(cursor.ch).trim() ? '\n\n' : '';
+		editor.replaceRange(`${before}!${fileManager.generateMarkdownLink(file, info.file.path)}${after}`, cursor);
+		return true;
+	}).open();
 }
 
 class DiagramEditor extends Modal {
 	private frame: HTMLIFrameElement | null = null;
 	private modified = false;
 
+	/**
+	 * `svg` is null for a new diagram. `save` returns false if the diagram was changed in Docmost
+	 * in the meantime; then nothing is saved until the user saves again.
+	 */
 	constructor(
-		private readonly plugin: DocmostSyncPlugin,
-		private readonly diagram: Diagram,
+		app: App,
+		private readonly svg: ArrayBuffer | null,
+		private readonly onSave: (svg: ArrayBuffer) => Promise<boolean>,
 	) {
-		super(plugin.app);
+		super(app);
 	}
 
 	onOpen(): void {
@@ -101,7 +184,8 @@ class DiagramEditor extends Modal {
 		if (event.origin !== EDITOR_URL || event.source !== this.frame?.contentWindow) return;
 		const message = JSON.parse(event.data) as { event: string; data?: string };
 		if (message.event === 'init') {
-			this.send({ action: 'load', autosave: 1, xml: `data:image/svg+xml;base64,${arrayBufferToBase64(this.diagram.svg)}` });
+			const xml = this.svg ? `data:image/svg+xml;base64,${arrayBufferToBase64(this.svg)}` : '';
+			this.send({ action: 'load', autosave: 1, xml });
 		} else if (message.event === 'autosave') {
 			this.modified = true;
 			this.setTitle('');
@@ -120,11 +204,8 @@ class DiagramEditor extends Modal {
 	}
 
 	private async save(svg: ArrayBuffer): Promise<void> {
-		this.diagram.svg = svg;
 		try {
-			const { newerVersion } = await this.plugin.saveDiagram(this.diagram);
-			if (newerVersion) {
-				this.diagram.savedAt = newerVersion;
+			if (!(await this.onSave(svg))) {
 				this.setTitle(t.diagramConflict);
 				return;
 			}

@@ -6,7 +6,7 @@ import https from 'node:https';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DocmostClient, type HttpFn, type Space } from '../src/api';
 import { nodeRequest } from '../src/node-http';
-import { drawioDiagrams, loadDiagram, saveDiagram } from '../src/sync/diagrams';
+import { createDiagram, drawioDiagrams, loadDiagram, saveDiagram } from '../src/sync/diagrams';
 import { SyncEngine } from '../src/sync/engine';
 import { getFrontmatterValue, parseNote } from '../src/sync/markdown';
 import { emptyState } from '../src/sync/state';
@@ -250,6 +250,18 @@ describe.skipIf(!url)('sync against a real Docmost server', () => {
 		const latest = await loadDiagram(client, file.id);
 		expect(newerVersion).toBe(latest.savedAt);
 		expect(new TextDecoder().decode(latest.svg)).toContain('blue');
+	});
+
+	it('uploads a diagram created in Obsidian', async () => {
+		const page = await client.createPage(space.id, null, 'New diagram', 'Text');
+		expect(await sync()).toMatchObject({ pulled: 1, errors: [] });
+		const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>').buffer as ArrayBuffer;
+		const path = await createDiagram(client, fs, state, page.id, folder, svg);
+		editBody(`${folder}/New diagram.md`, (b) => `${b}\n![[${path}]]\n`);
+		expect(await sync()).toMatchObject({ pushed: 1, errors: [] });
+		const html = await client.post<{ content: string }>('pages/info', { pageId: page.id, format: 'html' });
+		expect(html.content).toMatch(/data-type="drawio"[^>]*data-src="\/api\/files\/[0-9a-f-]{36}\/diagram\.drawio\.svg\?t=\d{13}"/);
+		expect(await sync()).toMatchObject({ pulled: 0, pushed: 0, errors: [] });
 	});
 
 	it('keeps callouts in both directions', async () => {

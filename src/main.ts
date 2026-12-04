@@ -1,6 +1,6 @@
 import { debounce, normalizePath, Notice, Plugin, type TAbstractFile, TFile } from 'obsidian';
 import { type AuthConfig, DocmostClient } from './api';
-import { addDiagramButtons } from './diagram-editor';
+import { addDiagramButtons, addInsertDiagram } from './diagram-editor';
 import { obsidianHttp } from './http';
 import { t } from './i18n';
 import { ObsidianFs } from './obsidian-fs';
@@ -14,8 +14,7 @@ import {
 	SECRET_PASSWORD,
 	SYNC_AFTER_EDIT_SECONDS,
 } from './settings';
-import { type Diagram, saveDiagram } from './sync/diagrams';
-import { ATTACHMENTS_FOLDER, SyncEngine, type SyncResult } from './sync/engine';
+import { ATTACHMENTS_FOLDER, SyncEngine, type SyncFs, type SyncResult } from './sync/engine';
 import { joinPath, sanitizeName } from './sync/paths';
 import { emptyState, type SyncState } from './sync/state';
 
@@ -52,6 +51,7 @@ export default class DocmostSyncPlugin extends Plugin {
 		this.addSettingTab(new DocmostSettingTab(this.app, this));
 		this.addRibbonIcon('refresh-cw', t.ribbonSync, () => void this.runSync());
 		this.addCommand({ id: 'sync-now', name: t.commandSync, callback: () => void this.runSync() });
+		addInsertDiagram(this);
 		this.statusEl = this.addStatusBarItem();
 		this.scheduleIntervalSync();
 		this.redirectAttachments();
@@ -195,7 +195,7 @@ export default class DocmostSyncPlugin extends Plugin {
 	 * Runs a sync. Automatic syncs show no notices except for conflicts; their
 	 * progress and errors appear in the status bar.
 	 */
-	private async runSync(auto = false): Promise<void> {
+	async runSync(auto = false): Promise<void> {
 		if (this.syncing) {
 			if (auto) this.syncAgain = true;
 			else new Notice(t.syncRunning);
@@ -247,12 +247,12 @@ export default class DocmostSyncPlugin extends Plugin {
 		}
 	}
 
-	/** Saves an edited diagram; counts as a sync, so no other one changes the same page meanwhile. */
-	async saveDiagram(diagram: Diagram): Promise<{ newerVersion?: string }> {
+	/** Runs `action` while no sync does, so both do not change the same page at once. */
+	async betweenSyncs<T>(action: (client: DocmostClient, fs: SyncFs) => Promise<T>): Promise<T> {
 		while (this.syncing) await sleep(100);
 		this.syncing = true;
 		try {
-			return await saveDiagram(this.getClient(), new ObsidianFs(this.app), this.state, diagram);
+			return await action(this.getClient(), new ObsidianFs(this.app));
 		} finally {
 			await this.endSync();
 		}

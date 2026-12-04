@@ -1,7 +1,8 @@
 // Loads and saves Docmost's Draw.io diagrams, so they can be edited in the vault.
 
 import type { Attachment, DocmostClient } from '../api';
-import type { SyncFs } from './engine';
+import { ATTACHMENTS_FOLDER, attachmentFileName, type SyncFs } from './engine';
+import { joinPath } from './paths';
 import type { SyncState } from './state';
 
 const DRAWIO_URL = /\/diagram\.drawio\.svg(\?|$)/;
@@ -35,6 +36,22 @@ export function drawioDiagrams(state: SyncState): { id: string; path: string }[]
 export async function loadDiagram(client: DocmostClient, id: string): Promise<Diagram> {
 	const file = await getFile(client, id);
 	return { id, svg: await client.downloadFile(fileUrl(file)), savedAt: file.updatedAt };
+}
+
+/** Uploads a new Draw.io diagram to a page and returns the path of its copy in the vault. */
+export async function createDiagram(
+	client: DocmostClient,
+	fs: SyncFs,
+	state: SyncState,
+	pageId: string,
+	spaceFolder: string,
+	svg: ArrayBuffer,
+): Promise<string> {
+	const file = await client.uploadFile(pageId, 'diagram.drawio.svg', svg, 'image/svg+xml');
+	const path = joinPath(spaceFolder, ATTACHMENTS_FOLDER, attachmentFileName(file.id, file.fileName));
+	await fs.writeBinary(path, svg);
+	state.attachments[file.id] = { path, url: fileUrl(file) };
+	return path;
 }
 
 /**

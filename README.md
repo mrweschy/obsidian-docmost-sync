@@ -87,7 +87,9 @@ In the file explorer, a page with subpages appears as a single folder, like in D
 
 ### Diagrams
 
-To edit a Draw.io diagram, point at it in a note and click the pencil. *Save & Exit* saves it in Docmost and in your vault right away. If someone else changed the diagram in Docmost while you were editing it, the plugin asks before it overwrites their version. Editing needs an internet connection. New diagrams are created in Docmost.
+To edit a Draw.io diagram, point at it in a note and click the pencil. *Save & Exit* saves it in Docmost and in your vault right away. If someone else changed the diagram in Docmost while you were editing it, the plugin asks before it overwrites their version.
+
+To add a Draw.io diagram to a note in a space folder, right-click in the note and choose **Insert > Draw.io diagram**, or run **Docmost Sync: Insert Draw.io diagram** from the command palette. Adding and editing diagrams needs an internet connection.
 
 ### What happens on sync
 
