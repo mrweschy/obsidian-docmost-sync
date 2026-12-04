@@ -13,6 +13,7 @@ import {
 	DocmostSettingTab,
 	SECRET_API_KEY,
 	SECRET_PASSWORD,
+	type SpaceSetting,
 	SYNC_AFTER_EDIT_SECONDS,
 } from './settings';
 import { ATTACHMENTS_FOLDER, SyncEngine, type SyncFs, type SyncResult } from './sync/engine';
@@ -202,8 +203,9 @@ export default class DocmostSyncPlugin extends Plugin {
 			else new Notice(t.syncRunning);
 			return;
 		}
-		const spaces = this.settings.spaces.filter((s) => s.enabled);
-		if (spaces.length === 0) {
+		const enabledSpaces = (): SpaceSetting[] => this.settings.spaces.filter((s) => s.enabled);
+		// Spaces that are no longer selected may still have notes here.
+		if (enabledSpaces().length === 0 && (!auto || Object.keys(this.state.pages).length === 0)) {
 			if (!auto) new Notice(t.noSpacesSelected);
 			return;
 		}
@@ -212,14 +214,17 @@ export default class DocmostSyncPlugin extends Plugin {
 		const progress = auto ? null : new Notice(t.syncing, 0);
 		this.setStatus(t.syncing);
 		try {
-			const engine = new SyncEngine(
-				this.getClient(),
-				new ObsidianFs(this.app),
-				this.state,
-				this.settings.rootFolder,
-			);
+			const engine = (fs: SyncFs): SyncEngine =>
+				new SyncEngine(this.getClient(), fs, this.state, this.settings.rootFolder);
 			const options = auto ? { skipModifiedAfter: Date.now() - ACTIVE_EDIT_WINDOW_MS } : {};
-			const result = await engine.sync(spaces, options);
+			const removed = await engine(new ObsidianFs(this.app, true)).removeLostSpaces(enabledSpaces(), options);
+			if (removed.lost.size > 0) {
+				this.settings.spaces = this.settings.spaces.filter((s) => !removed.lost.has(s.id));
+				const kept = removed.kept.length > 0 ? `\n${t.summaryKept(removed.kept.length)}` : '';
+				new Notice(t.accessLost([...removed.lost.values()]) + kept, 15000);
+			}
+			const result = await engine(new ObsidianFs(this.app)).sync(enabledSpaces(), options);
+			result.errors.unshift(...removed.errors);
 			if (result.errors.length) console.error('Docmost sync errors:', result.errors);
 			const needsAction = result.conflicts.length > 0 || result.kept.length > 0;
 			if (!auto || needsAction) {

@@ -10,7 +10,11 @@ export function showsFile(app: App, img: HTMLElement, file: TFile): boolean {
 
 /** SyncFs backed by Obsidian's Vault API. */
 export class ObsidianFs implements SyncFs {
-	constructor(private readonly app: App) {}
+	/** With `deleteForGood`, removed files and folders do not go to the trash. */
+	constructor(
+		private readonly app: App,
+		private readonly deleteForGood = false,
+	) {}
 
 	async listMarkdown(folder: string): Promise<string[]> {
 		const prefix = folder && `${folder}/`;
@@ -79,6 +83,7 @@ export class ObsidianFs implements SyncFs {
 	}
 
 	trash(path: string): Promise<void> {
+		if (this.deleteForGood) return this.app.vault.adapter.remove(path);
 		// Respects the user's "deleted files" setting (system trash or .trash).
 		return this.app.fileManager.trashFile(this.file(path));
 	}
@@ -89,6 +94,10 @@ export class ObsidianFs implements SyncFs {
 		// The vault index hides dotfiles (e.g. .DS_Store), so check the disk as well.
 		const listing = await this.app.vault.adapter.list(path);
 		if (listing.files.length > 0 || listing.folders.length > 0) return false;
+		if (this.deleteForGood) {
+			await this.app.vault.adapter.rmdir(path, true);
+			return true;
+		}
 		// Respects the user's "deleted files" setting like trash(). Unlike a non-forced
 		// vault.delete(), which fails with EISDIR on Linux, this also works for folders there.
 		await this.app.fileManager.trashFile(folder);

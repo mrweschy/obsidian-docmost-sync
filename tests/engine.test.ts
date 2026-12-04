@@ -282,3 +282,92 @@ describe('SyncEngine removes attachments of deleted pages', () => {
 		expect(fs.files.has(image)).toBe(true);
 	});
 });
+
+describe('SyncEngine removes spaces the user lost access to', () => {
+	const open = { id: 's1', name: 'Open', slug: 'open' };
+	const secret = { id: 's2', name: 'Secret', slug: 'secret' };
+	const page = 'Docmost/Secret/Page.md';
+	const child = 'Docmost/Secret/Page/Child.md';
+	const image = 'Docmost/Secret/_attachments/pic-1234abcd.png';
+	const unused = 'Docmost/Secret/_attachments/old-5678abcd.png';
+	const other = 'Docmost/Open/Other.md';
+
+	/** Both spaces are synced; Docmost now only lists the open one. */
+	function setup(root = 'Docmost') {
+		const at = (path: string) => (root ? path : path.replace('Docmost/', ''));
+		const fs = new MemoryFs();
+		const state = emptyState();
+		const note = (id: string, spaceId: string, path: string, body: string) => {
+			fs.files.set(at(path), `---\ndocmost_id: "${id}"\n---\n${body}`);
+			state.pages[id] = { spaceId, path: at(path), remotePath: at(path), remoteUpdatedAt: 't1', hash: hashBody(body) };
+		};
+		note('p1', 's1', other, 'Other\n');
+		note('p2', 's2', page, `![pic](${at(image)})\n`);
+		note('p3', 's2', child, 'Child\n');
+		for (const [id, path] of [['a1', image], ['a2', unused]] as const) {
+			fs.files.set(at(path), new ArrayBuffer(1));
+			state.attachments[id] = { path: at(path), url: `/api/files/${id}/pic.png` };
+		}
+		const client = {
+			baseUrl: 'https://docs.example.com',
+			listSpaces: vi.fn(async () => [open]),
+			hasLostAccess: vi.fn(async () => true),
+		};
+		const engine = new SyncEngine(client as unknown as DocmostClient, fs, state, root);
+		return { fs, state, client, engine, at };
+	}
+
+	it.each(['Docmost', ''])('removes notes, attachments and folders (vault folder "%s")', async (root) => {
+		const { fs, state, client, engine, at } = setup(root);
+		const result = await engine.removeLostSpaces([open, secret]);
+		expect(result).toMatchObject({ deleted: 2, kept: [], errors: [], lost: new Map([['s2', 'Secret']]) });
+		expect([...fs.files.keys()]).toEqual([at(other)]);
+		expect(fs.removedFolders).toEqual(expect.arrayContaining([at('Docmost/Secret/Page'), at('Docmost/Secret')]));
+		expect(Object.keys(state.pages)).toEqual(['p1']);
+		expect(state.attachments).toEqual({});
+		expect(client.hasLostAccess).toHaveBeenCalledTimes(1);
+	});
+
+	it('also removes a space that is no longer selected', async () => {
+		const { fs, engine } = setup();
+		expect((await engine.removeLostSpaces([open])).lost).toEqual(new Map([['s2', 'Secret']]));
+		expect([...fs.files.keys()]).toEqual([other]);
+	});
+
+	it('removes nothing unless Docmost confirms that the access was lost', async () => {
+		const { fs, state, client, engine } = setup();
+		client.hasLostAccess.mockResolvedValue(false);
+		expect(await engine.removeLostSpaces([open, secret])).toMatchObject({ deleted: 0, lost: new Map() });
+		client.listSpaces.mockRejectedValue(new Error('HTTP 500'));
+		await expect(engine.removeLostSpaces([open, secret])).rejects.toThrow('HTTP 500');
+		expect(fs.files.size).toBe(5);
+		expect(Object.keys(state.pages)).toHaveLength(3);
+	});
+
+	it('keeps locally modified notes with their attachments, conflict copies and unknown files', async () => {
+		const { fs, engine } = setup();
+		fs.files.set(page, `${fs.text(page)}Local edit\n`);
+		const copy = 'Docmost/Secret/Child (conflict 2026-12-04 1200).md';
+		fs.files.set(copy, '---\ndocmost_conflict: true\n---\nMine\n');
+		fs.files.set('Docmost/Secret/New.md', 'Not uploaded yet\n');
+		fs.files.set('Docmost/Secret/own.pdf', new ArrayBuffer(1));
+		expect(await engine.removeLostSpaces([open, secret])).toMatchObject({ deleted: 1, kept: [page] });
+		expect([...fs.files.keys()].sort()).toEqual([copy, 'Docmost/Secret/New.md', page, image, 'Docmost/Secret/own.pdf', other].sort());
+	});
+
+	it('keeps an attachment another note links to', async () => {
+		const { fs, engine } = setup();
+		fs.files.set('Journal.md', '![[pic-1234abcd.png]]\n');
+		await engine.removeLostSpaces([open, secret]);
+		expect([...fs.files.keys()].sort()).toEqual([other, image, 'Journal.md'].sort());
+	});
+
+	it('removes a note that is being edited only in a later sync', async () => {
+		const { fs, engine } = setup();
+		fs.mtimes.set(child, 100);
+		await engine.removeLostSpaces([open, secret], { skipModifiedAfter: 50 });
+		expect([...fs.files.keys()]).toEqual([other, child]);
+		await engine.removeLostSpaces([open], { skipModifiedAfter: 200 });
+		expect([...fs.files.keys()]).toEqual([other]);
+	});
+});

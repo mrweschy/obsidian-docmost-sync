@@ -91,6 +91,19 @@ export class DocmostClient {
 		return this.paginate<Space>('spaces', {});
 	}
 
+	/**
+	 * Whether the user was removed from a space that still exists. Any other answer, such as for
+	 * a deleted space, a failed login or another server, counts as no.
+	 */
+	async hasLostAccess(spaceId: string): Promise<boolean> {
+		try {
+			await this.post('spaces/info', { spaceId });
+			return false;
+		} catch (err) {
+			return err instanceof DocmostError && err.status === 404 && err.message.startsWith('Space permissions not found');
+		}
+	}
+
 	/** Direct children of a page, or the root pages of a space if pageId is omitted. */
 	async listChildren(spaceId: string, pageId?: string): Promise<SidebarPage[]> {
 		return this.paginate<SidebarPage>('pages/sidebar-pages', pageId ? { spaceId, pageId } : { spaceId });

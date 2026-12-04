@@ -46,7 +46,7 @@ export interface SyncResult {
 	created: number;
 	deleted: number;
 	conflicts: string[];
-	/** Locally modified notes whose page was deleted in Docmost. */
+	/** Locally modified notes whose page was deleted in Docmost or is no longer accessible. */
 	kept: string[];
 	errors: string[];
 }
@@ -114,6 +114,43 @@ export class SyncEngine {
 		// After all spaces, so a link from any note that was pulled in this sync counts.
 		await this.removeOrphanedAttachments();
 		return this.result;
+	}
+
+	/**
+	 * Removes the notes and attachments of spaces the user no longer has access to, also of spaces
+	 * that are no longer selected. What a sync keeps when pages are deleted in Docmost is kept here, too.
+	 * `lost` has the names of these spaces by ID.
+	 */
+	async removeLostSpaces(spaces: Space[], options: SyncOptions = {}): Promise<SyncResult & { lost: Map<string, string> }> {
+		this.result = emptyResult();
+		const names = new Map(spaces.map((space) => [space.id, sanitizeName(space.name)]));
+		const root = this.rootFolder && `${this.rootFolder}/`;
+		for (const { spaceId, remotePath } of Object.values(this.state.pages)) {
+			if (remotePath.startsWith(root)) names.set(spaceId, remotePath.slice(root.length).split('/')[0] as string);
+		}
+		const accessible = new Set((await this.client.listSpaces()).map((space) => space.id));
+		const lost = new Map<string, string>();
+		for (const [id, name] of names) {
+			if (!accessible.has(id) && (await this.client.hasLostAccess(id))) lost.set(id, name);
+		}
+		if (lost.size === 0) return { ...this.result, lost };
+
+		await this.indexLocalNotes(spaces, options.skipModifiedAfter);
+		for (const [id, name] of lost) {
+			const folder = root + name;
+			try {
+				await this.handleRemoteDeletions(id, new Set());
+				await this.removeVacatedFolders(folder);
+			} catch (err) {
+				this.result.errors.push(`${name}: ${errorText(err)}`);
+			}
+			for (const { path } of Object.values(this.state.attachments)) {
+				if (path.startsWith(`${folder}/`)) this.orphanCandidates.add(path);
+			}
+		}
+		await this.removeOrphanedAttachments();
+		for (const name of lost.values()) await this.fs.removeFolderIfEmpty(root + name);
+		return { ...this.result, lost };
 	}
 
 	/** Remembers the synced attachments a note links to; call it once the note is in the trash. */
@@ -221,7 +258,7 @@ export class SyncEngine {
 			}
 		}
 
-		await this.handleRemoteDeletions(space, new Set(tree.map((n) => n.id)));
+		await this.handleRemoteDeletions(space.id, new Set(tree.map((n) => n.id)));
 
 		const newNotes = this.unlinked
 			.filter((n) => n.path.startsWith(spaceFolder + '/') && !this.busy.has(n.path))
@@ -316,9 +353,9 @@ export class SyncEngine {
 		ps.remotePath = newTitle !== undefined ? joinPath(dirname(remotePath), `${sanitizeName(newTitle)}.md`) : remotePath;
 	}
 
-	private async handleRemoteDeletions(space: Space, remoteIds: Set<string>): Promise<void> {
+	private async handleRemoteDeletions(spaceId: string, remoteIds: Set<string>): Promise<void> {
 		for (const [id, st] of Object.entries(this.state.pages)) {
-			if (st.spaceId !== space.id || remoteIds.has(id)) continue;
+			if (st.spaceId !== spaceId || remoteIds.has(id)) continue;
 			const local = this.byId.get(id);
 			if (local && this.busy.has(local.path)) continue; // keep the state, decide in a later sync
 			if (local && hashBody(local.note.body) === st.hash) {

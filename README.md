@@ -21,7 +21,7 @@ Two-way sync between [Docmost](https://docmost.com) spaces and a folder in your 
 
 - **Network:** The plugin connects to the Docmost server whose URL you enter. It logs in there and downloads and uploads pages, images and attachments. Only when you edit a Draw.io diagram, it also loads the Draw.io editor from `embed.diagrams.net`, which Docmost uses by default as well, and opens the diagram in it. It connects to no other service and collects no telemetry.
 - **Account:** You need an account on a Docmost server. The plugin is free. Logging in with an API key requires a paid Docmost Enterprise license; email and password work with the free Community edition.
-- **Files:** The plugin syncs only the notes and attachments in the space folders. It gets the list of all files in the vault from Obsidian to find them. When a page was deleted in Docmost, it also reads your other notes and canvases, to keep images and files of that page that you still use there. Those notes and canvases are never uploaded. When it renames or moves a note, Obsidian updates links to it in other notes, as with any rename, if *Automatically update internal links* is on. Notes it removes go to the trash you chose under *Settings > Files and links*; folders it empties are deleted. Your credentials are kept in Obsidian's secret storage.
+- **Files:** The plugin syncs only the notes and attachments in the space folders. It gets the list of all files in the vault from Obsidian to find them. When a page was deleted in Docmost or you lost access to its space, it also reads your other notes and canvases, to keep images and files of that page that you still use there. Those notes and canvases are never uploaded. When it renames or moves a note, Obsidian updates links to it in other notes, as with any rename, if *Automatically update internal links* is on. Notes it removes go to the trash you chose under *Settings > Files and links*; folders it empties are deleted. Only the files of a space you lost access to are deleted for good. Your credentials are kept in Obsidian's secret storage.
 
 ## Installation
 
@@ -105,6 +105,7 @@ To add a Draw.io diagram to a note in a space folder, right-click in the note an
 | New note inside a space folder | New page is created. Its parent is the note whose folder it is in (`Parent page.md` for `Parent page/…`), otherwise the space root. |
 | Page deleted in Docmost | Note is moved to the trash if unchanged, otherwise kept. Its images and files go to the trash as well, unless a note or canvas still links to them. |
 | Note deleted in Obsidian | Nothing is deleted in Docmost; the note is downloaded again on the next sync. |
+| You lose access to a space in Docmost | Its notes, images and files are deleted from your vault for good, not moved to the trash, also if you no longer sync the space. Notes whose text has changes that are not in Docmost yet are kept, and so are images and files that another note or canvas still links to. |
 
 ### Limitations
 
@@ -116,3 +117,5 @@ To add a Draw.io diagram to a note in a space folder, right-click in the note an
 - Moving or deleting notes in Obsidian is not transferred to Docmost.
 - Links between Docmost pages keep pointing to the Docmost web app.
 - Changes made in Docmost arrive with the next interval sync, not instantly.
+- If your whole Docmost account is deactivated, nothing is deleted from your vault, because Docmost answers in the same way as for a wrong password.
+- Obsidian's *File recovery* keeps earlier versions of notes for 7 days by default, also of notes the plugin deleted.

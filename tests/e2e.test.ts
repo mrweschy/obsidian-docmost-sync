@@ -3,7 +3,7 @@
 // It creates (and finally deletes) its own space.
 import http from 'node:http';
 import https from 'node:https';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DocmostClient, type HttpFn, type Space } from '../src/api';
 import { nodeRequest } from '../src/node-http';
 import { createDiagram, drawioDiagrams, loadDiagram, saveDiagram } from '../src/sync/diagrams';
@@ -306,5 +306,56 @@ describe.skipIf(!url)('sync against a real Docmost server', () => {
 		await client.updatePage(id, { markdown: page.content.replace('First line', 'Changed line') });
 		expect(await sync()).toMatchObject({ pulled: 1, errors: [] });
 		expect(body(path)).toContain('> [!tip]- Use `npm ci` and [docs](https://example.com)\n> Changed line\n');
+	});
+});
+
+describe.skipIf(!url)('a user who loses access to a space', () => {
+	const admin = new DocmostClient(url ?? '', { mode: 'password', email, password }, fetchHttp);
+	const runId = Date.now().toString(36);
+	const account = { email: `e2e-${runId}@example.com`, password: 'e2e-member-password' };
+	let space: Space;
+	let userId: string;
+
+	beforeAll(async () => {
+		space = await admin.post<Space>('spaces/create', { name: `Access ${runId}`, slug: `access${runId}` });
+		await admin.createPage(space.id, null, 'Page', 'Text');
+		await admin.post('workspace/invites/create', { emails: [account.email], groupIds: [], role: 'member' });
+		const invites = await admin.post<{ items: { id: string; email: string }[] }>('workspace/invites', { limit: 100 });
+		const invitationId = invites.items.find((i) => i.email === account.email)?.id;
+		const { inviteLink } = await admin.post<{ inviteLink: string }>('workspace/invites/link', { invitationId });
+		const token = new URL(inviteLink).searchParams.get('token');
+		await admin.post('workspace/invites/accept', { invitationId, token, name: 'Member', password: account.password });
+		const members = await admin.post<{ items: { id: string; email: string }[] }>('workspace/members', { limit: 100 });
+		userId = members.items.find((m) => m.email === account.email)?.id as string;
+		await admin.post('spaces/members/add', { spaceId: space.id, userIds: [userId], groupIds: [], role: 'writer' });
+	});
+
+	afterAll(async () => {
+		if (space) await admin.post('spaces/delete', { spaceId: space.id }).catch(() => {});
+		if (userId) await admin.post('workspace/members/delete', { userId });
+	});
+
+	it('gets its notes removed, but not when the space was deleted', { timeout: 60_000 }, async () => {
+		const client = new DocmostClient(url ?? '', { mode: 'password', ...account }, fetchHttp);
+		const fs = new MemoryFs();
+		const state = emptyState();
+		const engine = new SyncEngine(client, fs, state, 'Docmost');
+		expect(await engine.sync([space])).toMatchObject({ pulled: 1, errors: [] });
+		expect((await engine.removeLostSpaces([space])).lost.size).toBe(0);
+
+		await admin.post('spaces/members/remove', { spaceId: space.id, userId });
+		// Docmost caches permissions for a few seconds.
+		const { lost, deleted } = await vi.waitFor(
+			async () => {
+				const result = await engine.removeLostSpaces([space]);
+				expect(result.lost.size).toBe(1);
+				return result;
+			},
+			{ timeout: 40_000, interval: 2000 },
+		);
+		expect([lost.get(space.id), deleted, fs.files.size]).toEqual([`Access ${runId}`, 1, 0]);
+
+		await admin.post('spaces/delete', { spaceId: space.id });
+		expect((await engine.removeLostSpaces([space])).lost.size).toBe(0);
 	});
 });

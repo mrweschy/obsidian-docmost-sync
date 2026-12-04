@@ -39,7 +39,9 @@ const en = {
 	summary: (r: SyncCounts) => `Docmost: ${r.pulled} pulled, ${r.pushed} pushed, ${r.created} created, ${r.deleted} removed.`,
 	summaryConflicts: (n: number) =>
 		`${n} ${n === 1 ? 'conflict' : 'conflicts'}, local versions saved as "(conflict …)" notes.`,
-	summaryKept: (n: number) => `${n} locally modified ${n === 1 ? 'note' : 'notes'} kept although deleted in Docmost.`,
+	summaryKept: (n: number) => `${n} locally modified ${n === 1 ? 'note' : 'notes'} kept although no longer available in Docmost.`,
+	accessLost: (spaces: string[]) =>
+		`Docmost: you no longer have access to ${spaces.map((name) => `“${name}”`).join(', ')}. The notes and attachments were deleted from this vault.`,
 	summaryErrors: (n: number, first: string, more: boolean) =>
 		`${n} ${n === 1 ? 'error' : 'errors'}: ${first}${more ? ' (see console)' : ''}`,
 
@@ -118,7 +120,9 @@ const de: Strings = {
 	summaryConflicts: (n) =>
 		`${n} ${n === 1 ? 'Konflikt' : 'Konflikte'}, deine lokalen Versionen sind als „(conflict …)“-Notizen gespeichert.`,
 	summaryKept: (n) =>
-		`${n} lokal ${n === 1 ? 'geänderte Notiz' : 'geänderte Notizen'} behalten, obwohl in Docmost gelöscht.`,
+		`${n} lokal ${n === 1 ? 'geänderte Notiz' : 'geänderte Notizen'} behalten, obwohl in Docmost nicht mehr verfügbar.`,
+	accessLost: (spaces) =>
+		`Docmost: Du hast keinen Zugriff mehr auf ${spaces.map((name) => `„${name}“`).join(', ')}. Die Notizen und Anhänge wurden aus diesem Vault gelöscht.`,
 	summaryErrors: (n, first, more) => `${n} Fehler: ${first}${more ? ' (siehe Konsole)' : ''}`,
 
 	urlName: 'Docmost-Adresse',
@@ -202,7 +206,9 @@ const fr: Strings = {
 	summaryConflicts: (n) =>
 		`${n} conflit${s(n)}, vos versions locales sont enregistrées dans des notes « (conflict …) ».`,
 	summaryKept: (n) =>
-		`${n} note${s(n)} modifiée${s(n)} localement conservée${s(n)} bien que supprimée${s(n)} dans Docmost.`,
+		`${n} note${s(n)} modifiée${s(n)} localement conservée${s(n)}, mais plus disponible${s(n)} dans Docmost.`,
+	accessLost: (spaces) =>
+		`Docmost : vous n’avez plus accès à ${spaces.map((name) => `« ${name} »`).join(', ')}. Les notes et pièces jointes ont été supprimées de ce coffre.`,
 	summaryErrors: (n, first, more) => `${n} erreur${s(n)} : ${first}${more ? ' (voir la console)' : ''}`,
 
 	urlName: 'Adresse de Docmost',

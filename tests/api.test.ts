@@ -24,6 +24,25 @@ describe('DocmostClient with an API key', () => {
 		}));
 		await expect(client.listSpaces()).rejects.toThrow('Unauthorized (HTTP 401)');
 	});
+
+	it.each([
+		[404, { message: 'Space permissions not found' }, true],
+		[404, { message: 'Space not found' }, false],
+		[401, { message: 'Unauthorized' }, false],
+		[500, { message: 'Internal server error' }, false],
+		[200, { data: { id: 's1' }, success: true }, false],
+	])('tells from the answer %i %j whether the user lost access to a space', async (status, answer, expected) => {
+		const arrayBuffer = new TextEncoder().encode(JSON.stringify(answer)).buffer;
+		const client = new DocmostClient('https://d', { mode: 'apiKey', apiKey: 'key' }, async () => ({ status, headers: {}, arrayBuffer }));
+		expect(await client.hasLostAccess('s1')).toBe(expected);
+	});
+
+	it('does not take a failed connection for lost access', async () => {
+		const client = new DocmostClient('https://d', { mode: 'apiKey', apiKey: 'key' }, async () => {
+			throw new Error('ECONNREFUSED');
+		});
+		expect(await client.hasLostAccess('s1')).toBe(false);
+	});
 });
 
 describe('extractAuthToken', () => {
