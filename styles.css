@@ -16,6 +16,12 @@ body.docmost-sync-hide-attachments .nav-folder-title[data-path$='/_attachments']
 	color: var(--nav-item-color-active);
 }
 
+/* "Label space folders" setting. */
+.nav-folder-title.docmost-sync-space .nav-folder-title-content::after {
+	content: ' - Docmost';
+	color: var(--text-faint);
+}
+
 /* Hides the docmost_id and docmost_url properties in notes. The "File properties" view still shows them. */
 :is(.markdown-source-view, .markdown-preview-view)
 	.metadata-property:is([data-property-key='docmost_id'], [data-property-key='docmost_url']) {

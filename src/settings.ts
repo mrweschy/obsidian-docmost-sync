@@ -16,6 +16,8 @@ export interface DocmostSettings {
 	email: string;
 	rootFolder: string;
 	hideAttachments: boolean;
+	/** Show "- Docmost" after the names of the space folders in the file explorer. */
+	labelSpaces: boolean;
 	combinePageFolders: boolean;
 	spaces: SpaceSetting[];
 	syncOnStartup: boolean;
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: DocmostSettings = {
 	email: '',
 	rootFolder: 'Docmost',
 	hideAttachments: true,
+	labelSpaces: false,
 	combinePageFolders: true,
 	spaces: [],
 	syncOnStartup: true,
@@ -169,6 +172,14 @@ export class DocmostSettingTab extends PluginSettingTab {
 				s.addToggle((toggle) =>
 					toggle.setValue(settings.hideAttachments).onChange(async (value) => {
 						settings.hideAttachments = value;
+						await this.plugin.saveSettings();
+					}),
+				),
+			),
+			row(t.labelName, t.labelDesc, (s) =>
+				s.addToggle((toggle) =>
+					toggle.setValue(settings.labelSpaces).onChange(async (value) => {
+						settings.labelSpaces = value;
 						await this.plugin.saveSettings();
 					}),
 				),

@@ -7,6 +7,8 @@ import { ATTACHMENTS_FOLDER } from './sync/engine';
 const PAGE_NOTE_CLASS = 'docmost-sync-page-note';
 /** Highlights the folder of the open page in the file explorer. */
 const ACTIVE_PAGE_CLASS = 'docmost-sync-active-page';
+/** Shows "- Docmost" after the name of a space folder. */
+const SPACE_CLASS = 'docmost-sync-space';
 
 /**
  * A Docmost page with subpages is stored as "Page.md" next to the folder "Page/".
@@ -38,7 +40,9 @@ export class PageFolders {
 			this.refresh.cancel();
 			this.observer.disconnect();
 			for (const root of this.explorerRoots()) {
-				for (const el of root.findAll(`.${PAGE_NOTE_CLASS}, .${ACTIVE_PAGE_CLASS}`)) el.removeClass(PAGE_NOTE_CLASS, ACTIVE_PAGE_CLASS);
+				for (const el of root.findAll(`.${PAGE_NOTE_CLASS}, .${ACTIVE_PAGE_CLASS}, .${SPACE_CLASS}`)) {
+					el.removeClass(PAGE_NOTE_CLASS, ACTIVE_PAGE_CLASS, SPACE_CLASS);
+				}
 			}
 		});
 
@@ -85,14 +89,19 @@ export class PageFolders {
 		return this.plugin.app.workspace.getLeavesOfType('file-explorer').map((leaf) => leaf.view.containerEl);
 	}
 
-	/** Hides the page notes and highlights the open page among the explorer items in `root`. */
+	/** Hides the page notes, highlights the open page and labels the space folders among the explorer items in `root`. */
 	private mark(root: HTMLElement): void {
 		for (const title of root.findAllSelf('.nav-file-title[data-path]')) {
 			title.closest('.nav-file')?.toggleClass(PAGE_NOTE_CLASS, this.pageNotes.has(title.dataset.path ?? ''));
 		}
 		for (const title of root.findAllSelf('.nav-folder-title[data-path]')) {
 			title.toggleClass(ACTIVE_PAGE_CLASS, title.dataset.path === this.activePage);
+			title.toggleClass(SPACE_CLASS, this.plugin.settings.labelSpaces && this.isSpaceFolder(title.dataset.path ?? ''));
 		}
+	}
+
+	private isSpaceFolder(path: string): boolean {
+		return this.plugin.spaceFolderOf(`${path}/`) === path;
 	}
 
 	/** The note of the page whose subpages are in `folderPath`, or null if it is no such folder. */
@@ -126,7 +135,7 @@ export class PageFolders {
 
 	private addMenuItems(menu: Menu, file: TAbstractFile): void {
 		// The space folder itself: new top-level page.
-		if (file instanceof TFolder && this.plugin.spaceFolderOf(`${file.path}/`) === file.path) {
+		if (file instanceof TFolder && this.isSpaceFolder(file.path)) {
 			menu.addItem((item) =>
 				item
 					.setTitle(t.newPage)

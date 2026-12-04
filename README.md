@@ -81,6 +81,8 @@ File and folder names follow the page titles. Characters that are not allowed in
 
 Images and files you paste or drop into a note inside a space folder are stored in that space's `_attachments` folder; notes elsewhere keep Obsidian's attachment setting (*Settings > Files and links*). You can move or rename attachment files in Obsidian; the plugin keeps track of them, so they are not uploaded or downloaded again. The `_attachments` folders are hidden in the file explorer unless you turn off *Hide attachment folders* in the plugin settings.
 
+To tell the space folders from your other folders, turn on *Label space folders*: the file explorer then shows a gray “- Docmost” after their names. The folders are not renamed.
+
 ### Subpages
 
 In the file explorer, a page with subpages appears as a single folder, like in Docmost: click its name to open the page, click the arrow to show its subpages. To add a subpage, right-click a page and choose **New subpage**; a page without subpages gets its folder this way. To add a top-level page, right-click the space folder and choose **New page**. Renaming or moving the folder also renames or moves the page and vice versa. To see the page notes and folders separately, turn off *Show pages with subpages as one item* in the plugin settings.
